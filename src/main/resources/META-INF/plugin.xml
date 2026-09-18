@@ -1,0 +1,32 @@
+<!-- Plugin Configuration File. Read more: https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html -->
+<idea-plugin>
+    <id>com.github.garetht.typstsupport</id>
+    <name>Typst Support</name>
+    <vendor>Gareth</vendor>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>com.intellij.modules.lsp</depends>
+    <depends>com.intellij.modules.jcef</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <platform.lsp.integrationProvider
+                implementation="com.github.garetht.typstsupport.languageserver.TypstLspServerSupportProvider"/>
+        <notificationGroup id="TypstSupport"
+                           displayType="BALLOON"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileEditorProvider implementation="com.github.garetht.typstsupport.editor.TypstEditorProvider"/>
+
+        <fileType
+                name="Typst"
+                implementationClass="com.github.garetht.typstsupport.language.filetype.TypstFileType"
+                fieldName="INSTANCE"
+                language="Typst"
+                extensions="typ"/>
+        <applicationConfigurable instance="com.github.garetht.typstsupport.configuration.SettingsConfigurable"
+                                 displayName="Typst Support Settings"/>
+
+        <applicationService serviceImplementation="com.github.garetht.typstsupport.configuration.SettingsState"/>
+    </extensions>
+</idea-plugin>
