@@ -9,7 +9,7 @@ import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
 import dev.thynanami.idea.typst.TypstIcons
 import dev.thynanami.idea.typst.config.TypstSettingsConfigurable
-import dev.thynanami.idea.typst.isTypstFile
+import dev.thynanami.idea.typst.isLocalTypstFile
 import java.nio.file.Path
 
 
@@ -25,7 +25,7 @@ class TypstLspServerSupportProvider : LspIntegrationProvider, PluginAware {
         file: VirtualFile,
         clientStarter: LspIntegrationProvider.LspClientStarter,
     ) {
-        if (!file.isTypstFile()) {
+        if (!file.isLocalTypstFile()) {
             return
         }
 

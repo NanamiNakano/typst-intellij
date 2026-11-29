@@ -10,7 +10,7 @@ import com.intellij.openapi.vfs.VirtualFile
 
 class TypstEditorProvider : FileEditorProvider, DumbAware {
   override fun accept(project: Project, file: VirtualFile): Boolean {
-    return file.isTypstMarkupFile()
+    return file.isInLocalFileSystem && file.isTypstMarkupFile()
   }
 
   override fun createEditor(project: Project, file: VirtualFile): FileEditor {

@@ -16,7 +16,7 @@ import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.platform.lsp.api.LspServerState
 import dev.thynanami.idea.typst.editor.TypstPreviewEditor
 import dev.thynanami.idea.typst.editor.TypstSplitEditor
-import dev.thynanami.idea.typst.isTypstFile
+import dev.thynanami.idea.typst.isLocalTypstFile
 import dev.thynanami.idea.typst.lsp.status.TypstStatusModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -97,7 +97,7 @@ class TinymistLanguageServer(private val project: Project, private val scope: Co
     }
 
     private fun selectedTypstFile(): VirtualFile? = FileEditorManager.getInstance(project)
-        .selectedEditor?.file?.takeIf { it.isValid && it.isInLocalFileSystem && it.isTypstFile() }
+        .selectedEditor?.file?.takeIf { it.isValid && it.isLocalTypstFile() }
 
     private fun updateSelection(): Pair<VirtualFile?, Long> {
         val file = selectedTypstFile()
@@ -159,7 +159,7 @@ class TinymistLanguageServer(private val project: Project, private val scope: Co
     }
 
     private fun hasOpenTypstFiles(): Boolean = !project.isDisposed &&
-        FileEditorManager.getInstance(project).openFiles.any { it.isTypstFile() }
+        FileEditorManager.getInstance(project).openFiles.any { it.isLocalTypstFile() }
 
     suspend fun awaitRunning(): LspClient? = awaitRunning(emptySet())
 

@@ -41,7 +41,7 @@ import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.refactoring.RefactoringBundle
 import com.intellij.refactoring.rename.RenameHandler
 import com.intellij.refactoring.rename.inplace.MyLookupExpression
-import dev.thynanami.idea.typst.isTypstFile
+import dev.thynanami.idea.typst.isLocalTypstFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -138,7 +138,7 @@ class TypstRenameHandler : RenameHandler, DumbAware {
 }
 
 private fun renameClient(project: Project, file: VirtualFile): LspClient? {
-    if (project.isDisposed || project.isDefault || !file.isValid || !file.isInLocalFileSystem || !file.isTypstFile()) return null
+    if (project.isDisposed || project.isDefault || !file.isValid || !file.isLocalTypstFile()) return null
     val client = project.service<TinymistLanguageServer>().running() ?: return null
     // Bundled Tinymist supplies the target range through prepareRename.
     return client.takeIf { it.initializeResult?.capabilities?.renameProvider?.right?.prepareProvider == true }

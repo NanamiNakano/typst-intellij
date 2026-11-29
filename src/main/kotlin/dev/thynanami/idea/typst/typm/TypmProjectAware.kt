@@ -13,19 +13,14 @@ import kotlin.jvm.JvmDefaultWithoutCompatibility
 @JvmDefaultWithoutCompatibility
 class TypmProjectAware(
     override val projectId: ExternalSystemProjectId,
-    manifestPath: String,
+    override val settingsFiles: Set<String>,
     private val service: TypmProjectService,
 ) : ExternalSystemProjectAware {
     private val listeners = EventDispatcher.create(ExternalSystemProjectListener::class.java)
 
-    override val settingsFiles: Set<String> = setOf(manifestPath)
-
     override fun subscribe(listener: ExternalSystemProjectListener, parentDisposable: Disposable) {
         listeners.addListener(listener, parentDisposable)
     }
-
-    @Suppress("UnstableApiUsage")
-    override fun isDisabledAutoReload(context: ExternalSystemProjectReloadContext): Boolean = true
 
     override fun reloadProject(context: ExternalSystemProjectReloadContext) {
         service.sync()
