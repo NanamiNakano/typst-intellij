@@ -1,5 +1,7 @@
 ## [Unreleased]
 
+- Fix tinymist crashing on files outside the local file system
+
 ## [0.1.5]
 
 - Update IntelliJ platform to 2026.3
