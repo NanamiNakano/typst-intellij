@@ -50,6 +50,7 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
     private val statusModel = project.service<TypstStatusModel>()
 
     override fun createLsp4jClient(handler: LspServerNotificationsHandler): Lsp4jClient {
+        synchronized(previews) { stopped = false }
         statusModel.serverStarted(this)
         return TypstLspClient(project, handler, this)
     }
