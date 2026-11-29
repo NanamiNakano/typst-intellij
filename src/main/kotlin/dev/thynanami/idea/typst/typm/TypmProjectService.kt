@@ -87,10 +87,9 @@ class TypmProjectService(private val project: Project, private val scope: Corout
                     val tracker = ExternalSystemProjectTracker.getInstance(project)
                     if (exists) {
                         val root = requireNotNull(layout.root)
-                        val manifest = requireNotNull(layout.manifest)
                         val aware = TypmProjectAware(
                             ExternalSystemProjectId(typmSystemId, FileUtil.toSystemIndependentName(root.toString())),
-                            FileUtil.toSystemIndependentName(manifest.toString()),
+                            layout.settingsFiles.mapTo(mutableSetOf()) { FileUtil.toSystemIndependentName(it.toString()) },
                             this@TypmProjectService,
                         )
                         projectAware = aware

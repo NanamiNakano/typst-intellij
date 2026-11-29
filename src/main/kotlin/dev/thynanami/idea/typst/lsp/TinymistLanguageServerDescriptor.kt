@@ -26,6 +26,7 @@ import com.intellij.platform.lsp.api.customization.LspSemanticTokensDisabled
 import com.intellij.psi.PsiFile
 import dev.thynanami.idea.typst.TypstFileTypeBase
 import dev.thynanami.idea.typst.config.TypstSettings
+import dev.thynanami.idea.typst.isLocalTypstFile
 import dev.thynanami.idea.typst.isTypstFile
 import dev.thynanami.idea.typst.lsp.status.TypstStatusModel
 import dev.thynanami.idea.typst.typm.TypmProjectLayout
@@ -38,10 +39,7 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
     LspClientDescriptor(
         project,
         "Tinymist",
-        // filtering for a file system path allows us to get around some Jupyter strangeness, where
-        // a file called Remote Server is said to be one of the base directories, causing the
-        // language server to crash
-        *project.getBaseDirectories().filter { it.hasFileSystemPath() }.toTypedArray()
+        *project.getBaseDirectories().filter { it.isInLocalFileSystem }.toTypedArray()
     ) {
 
     private class Preview(val onDisposed: () -> Unit, val scroll: suspend (PreviewScrollRequest) -> Unit)
@@ -122,15 +120,8 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
     override fun createCommandLine(): GeneralCommandLine =
         TypmProjectLayout(project.basePath).applyEnvironment(GeneralCommandLine(languageServerPath.toString()))
 
-    override fun isSupportedFile(file: VirtualFile): Boolean {
-        if (!file.isInLocalFileSystem) return false
-        if (file.isTypstFile()) return true
-        // Like Tinymist's VS Code client, synchronize all non-Typst text inputs, not
-        // just known bibliography extensions. The platform owns document versions,
-        // open/change/save/close notifications, and replay after a server restart.
-        return !file.isDirectory && !file.fileType.isBinary &&
-            !machineChanges.containsMatchIn(file.path) && !mirrorLog.containsMatchIn(file.name)
-    }
+    override fun isSupportedFile(file: VirtualFile): Boolean =
+        file.isLocalTypstFile() || file.isInterestingNonTypst()
 
     override val lspCustomization: LspCustomization = TinymistLspCustomization()
 
@@ -141,13 +132,15 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
         addProperty("compileStatus", "enable")
         addProperty("customizedShowDocument", true)
     }
-
-    private companion object {
-        // Same generated-file exclusions as editors/vscode/src/language.ts in Tinymist.
-        val machineChanges = Regex("[/\\\\](node_modules|target|\\.git)[/\\\\]")
-        val mirrorLog = Regex("tinymist.*log$")
-    }
 }
+
+// Same generated-file exclusions as editors/vscode/src/language.ts in Tinymist.
+private val machineChanges = Regex("[/\\\\](node_modules|target|\\.git)[/\\\\]")
+private val mirrorLog = Regex("tinymist.*log$")
+
+private fun VirtualFile.isInterestingNonTypst(): Boolean =
+    isInLocalFileSystem && !isDirectory && !fileType.isBinary &&
+        !machineChanges.containsMatchIn(path) && !mirrorLog.containsMatchIn(name)
 
 private class TinymistLspCustomization : LspCustomization() {
     override val codeLensCustomizer: LspCodeLensSupport = TinymistCodeLensSupport()
@@ -197,6 +190,3 @@ private class TinymistFormattingSupport : LspFormattingSupport() {
         serverExplicitlyWantsToFormatThisFile: Boolean,
     ): Boolean = file.isTypstFile()
 }
-
-private fun VirtualFile.hasFileSystemPath(): Boolean =
-    path.startsWith("/") || path.contains("\\")

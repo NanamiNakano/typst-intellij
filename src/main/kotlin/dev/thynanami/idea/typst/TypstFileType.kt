@@ -23,4 +23,6 @@ object TypstCodeFileType : TypstFileTypeBase(TypstCodeLanguage, "typst-code") {
 
 fun VirtualFile.isTypstFile(): Boolean = fileType is TypstFileTypeBase
 
+fun VirtualFile.isLocalTypstFile(): Boolean = isInLocalFileSystem && isTypstFile()
+
 fun VirtualFile.isTypstMarkupFile(): Boolean = fileType == TypstFileType

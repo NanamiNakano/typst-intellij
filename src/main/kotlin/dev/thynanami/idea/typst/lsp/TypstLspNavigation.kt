@@ -27,7 +27,7 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiModificationTracker
-import dev.thynanami.idea.typst.isTypstFile
+import dev.thynanami.idea.typst.isLocalTypstFile
 import org.eclipse.lsp4j.DefinitionParams
 import org.eclipse.lsp4j.LocationLink
 import kotlin.jvm.JvmDefaultWithoutCompatibility
@@ -54,7 +54,7 @@ class TypstLspSymbolProvider : ImplicitReferenceProvider, PsiSymbolDeclarationPr
         if (application.isDispatchThread || application.isWriteAccessAllowed) return null
         if (offset < 0 || !file.isValid || file.project.isDefault || file.project.isDisposed) return null
         val virtualFile = file.virtualFile ?: return null
-        if (!virtualFile.isInLocalFileSystem || !virtualFile.isTypstFile()) return null
+        if (!virtualFile.isLocalTypstFile()) return null
         return file.project.service<TypstLspNavigation>().definition(file, offset)
     }
 }
