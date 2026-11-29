@@ -1,11 +1,17 @@
 [versions]
+jackson = "2.21.9"
+jsoup = "1.23.2"
 # plugins
 buildConfig = "6.1.2"
 changelog = "2.5.0"
-intelliJPlatform = "2.20.0"
+intelliJPlatform = "2.20.1"
 kotlin = "2.4.21"
 node = "7.1.0"
-qodana = "2026.2.2"
+qodana = "2026.3.1"
+
+[libraries]
+jacksonBom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson" }
+jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 
 [plugins]
 buildConfig = { id = "com.github.gmazzo.buildconfig", version.ref = "buildConfig" }

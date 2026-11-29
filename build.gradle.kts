@@ -6,6 +6,15 @@ import groovy.json.JsonSlurper
 import org.jetbrains.intellij.platform.gradle.extensions.intellijPlatform
 import org.jetbrains.intellij.platform.gradle.tasks.PrepareSandboxTask
 
+buildscript {
+    dependencies {
+        classpath(platform(libs.jacksonBom))
+        constraints {
+            classpath(libs.jsoup)
+        }
+    }
+}
+
 plugins {
     id("java")
     alias(libs.plugins.kotlin)
