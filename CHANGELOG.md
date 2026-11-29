@@ -1,6 +1,7 @@
 ## [Unreleased]
 
 - Fix tinymist crashing on files outside the local file system
+- Fix preview not recovering after restarting tinymist from the status bar
 
 ## [0.1.5]
 
