@@ -123,6 +123,7 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
         TypmProjectLayout(project.basePath).applyEnvironment(GeneralCommandLine(languageServerPath.toString()))
 
     override fun isSupportedFile(file: VirtualFile): Boolean {
+        if (!file.isInLocalFileSystem) return false
         if (file.isTypstFile()) return true
         // Like Tinymist's VS Code client, synchronize all non-Typst text inputs, not
         // just known bibliography extensions. The platform owns document versions,
