@@ -6,7 +6,6 @@ import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.BaseProjectDirectories.Companion.getBaseDirectories
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspClientDescriptor
@@ -30,7 +29,6 @@ import dev.thynanami.idea.typst.isLocalTypstFile
 import dev.thynanami.idea.typst.isTypstFile
 import dev.thynanami.idea.typst.lsp.status.TypstStatusModel
 import dev.thynanami.idea.typst.typm.TypmProjectLayout
-import kotlinx.coroutines.CancellationException
 import org.eclipse.lsp4j.CodeLens
 import org.eclipse.lsp4j.InitializeResult
 import java.nio.file.Path
@@ -42,56 +40,35 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
         *project.getBaseDirectories().filter { it.isInLocalFileSystem }.toTypedArray()
     ) {
 
-    private class Preview(val onDisposed: () -> Unit, val scroll: suspend (PreviewScrollRequest) -> Unit)
-
-    private val previews = mutableMapOf<String, Preview>()
-    private var stopped = false
+    private val clientsInStartOrder = ArrayDeque<TypstLspClient>()
     private val languageServer = project.service<TinymistLanguageServer>()
     private val statusModel = project.service<TypstStatusModel>()
 
     override fun createLsp4jClient(handler: LspServerNotificationsHandler): Lsp4jClient {
-        synchronized(previews) { stopped = false }
-        statusModel.serverStarted(this)
-        return TypstLspClient(project, handler, this)
+        val client = TypstLspClient(project, handler, this)
+        synchronized(clientsInStartOrder) { clientsInStartOrder.addLast(client) }
+        statusModel.serverStarted(client)
+        return client
+    }
+
+    private fun newestClient(): TypstLspClient? = synchronized(clientsInStartOrder) { clientsInStartOrder.lastOrNull() }
+
+    private fun retireOldestClient() {
+        synchronized(clientsInStartOrder) { clientsInStartOrder.removeFirstOrNull() }?.serverStopped()
     }
 
     fun registerPreview(
         taskId: String,
         onDisposed: () -> Unit,
         scroll: suspend (PreviewScrollRequest) -> Unit,
-    ): Boolean = synchronized(previews) {
-        if (stopped) return false
-        previews[taskId] = Preview(onDisposed, scroll)
-        true
-    }
+    ): Boolean = newestClient()?.registerPreview(taskId, onDisposed, scroll) == true
 
     fun unregisterPreview(taskId: String) {
-        removePreview(taskId)
-    }
-
-    fun previewDisposed(taskId: String) {
-        removePreview(taskId)?.onDisposed?.invoke()
-    }
-
-    private fun removePreview(taskId: String): Preview? = synchronized(previews) {
-        previews.remove(taskId)
+        synchronized(clientsInStartOrder) { clientsInStartOrder.toList() }.forEach { it.unregisterPreview(taskId) }
     }
 
     fun navigateOutline(item: OutlineItem) {
-        languageServer.launch {
-            val targets = synchronized(previews) { previews.values.toList() }
-            for (preview in targets) {
-                for (request in item.scrollRequests()) {
-                    try {
-                        preview.scroll(request)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        logger<TinymistLanguageServerDescriptor>().warn("Could not navigate Typst outline", error)
-                    }
-                }
-            }
-        }
+        newestClient()?.navigateOutline(item)
     }
 
     override val lspServerListener: LspServerListener = ServerListener()
@@ -104,18 +81,7 @@ class TinymistLanguageServerDescriptor(private val languageServerPath: Path, pro
             }
         }
 
-        override fun serverStopped(shutdownNormally: Boolean) {
-            if (!project.isDisposed) {
-                statusModel.serverStopped(this@TinymistLanguageServerDescriptor)
-            }
-            val removed = synchronized(previews) {
-                stopped = true
-                previews.values.toList().also {
-                    previews.clear()
-                }
-            }
-            removed.forEach { it.onDisposed() }
-        }
+        override fun serverStopped(shutdownNormally: Boolean) = retireOldestClient()
     }
 
     override fun createCommandLine(): GeneralCommandLine =

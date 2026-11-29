@@ -4,7 +4,7 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.vfs.VirtualFile
 import dev.thynanami.idea.typst.lsp.TinymistCompileStatus
-import dev.thynanami.idea.typst.lsp.TinymistLanguageServerDescriptor
+import dev.thynanami.idea.typst.lsp.TypstLspClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -23,13 +23,13 @@ import kotlin.time.toDuration
 class TypstStatusModel(private val scope: CoroutineScope) {
     private val state = MutableStateFlow(StatusState())
 
-    fun serverStarted(descriptor: TinymistLanguageServerDescriptor) {
-        state.update { StatusState(owner = descriptor, selectedPath = it.selectedPath) }
+    fun serverStarted(client: TypstLspClient) {
+        state.update { StatusState(owner = client, selectedPath = it.selectedPath) }
     }
 
-    fun serverStopped(descriptor: TinymistLanguageServerDescriptor) {
+    fun serverStopped(client: TypstLspClient) {
         state.update { current ->
-            if (current.owner === descriptor) StatusState(selectedPath = current.selectedPath) else current
+            if (current.owner === client) StatusState(selectedPath = current.selectedPath) else current
         }
     }
 
@@ -40,9 +40,9 @@ class TypstStatusModel(private val scope: CoroutineScope) {
         }
     }
 
-    fun update(descriptor: TinymistLanguageServerDescriptor, status: TinymistCompileStatus) {
+    fun update(client: TypstLspClient, status: TinymistCompileStatus) {
         state.update { current ->
-            if (current.owner === descriptor) current.copy(status = status) else current
+            if (current.owner === client) current.copy(status = status) else current
         }
     }
 
@@ -57,7 +57,7 @@ class TypstStatusModel(private val scope: CoroutineScope) {
         }
 
     private data class StatusState(
-        val owner: TinymistLanguageServerDescriptor? = null,
+        val owner: TypstLspClient? = null,
         val selectedPath: String? = null,
         val status: TinymistCompileStatus? = null,
     )

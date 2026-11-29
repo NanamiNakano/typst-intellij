@@ -42,7 +42,7 @@ class TinymistPreviewServer(private val project: Project, private val filepath: 
 
   val isActive: Boolean get() = state.isActive
 
-  fun isActiveFor(server: LspClient): Boolean = isActive && owner === server
+  fun isActiveFor(server: LspClient): Boolean = isActive && (owner ?: server) === server
 
   fun start(onAddress: (String) -> Unit, onFailure: (Throwable) -> Unit, onDisposed: () -> Unit) {
     synchronized(this) {

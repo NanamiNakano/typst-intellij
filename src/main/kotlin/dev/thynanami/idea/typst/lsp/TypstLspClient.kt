@@ -18,6 +18,7 @@ import com.intellij.platform.lsp.api.Lsp4jClient
 import com.intellij.platform.lsp.api.LspServerNotificationsHandler
 import dev.thynanami.idea.typst.lsp.outline.TypstOutlineModel
 import dev.thynanami.idea.typst.lsp.status.TypstStatusModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import org.eclipse.lsp4j.jsonrpc.services.JsonNotification
 
@@ -32,9 +33,58 @@ class TypstLspClient(
     private val statusModel = project.service<TypstStatusModel>()
     private val outlineModel = project.service<TypstOutlineModel>()
 
+    private class Preview(val onDisposed: () -> Unit, val scroll: suspend (PreviewScrollRequest) -> Unit)
+
+    private val previews = mutableMapOf<String, Preview>()
+    private var stopped = false
+
+    fun registerPreview(
+        taskId: String,
+        onDisposed: () -> Unit,
+        scroll: suspend (PreviewScrollRequest) -> Unit,
+    ): Boolean = synchronized(previews) {
+        if (stopped) return false
+        previews[taskId] = Preview(onDisposed, scroll)
+        true
+    }
+
+    fun unregisterPreview(taskId: String) {
+        removePreview(taskId)
+    }
+
+    private fun removePreview(taskId: String): Preview? = synchronized(previews) {
+        previews.remove(taskId)
+    }
+
+    fun navigateOutline(item: OutlineItem) {
+        languageServer.launch {
+            val targets = synchronized(previews) { previews.values.toList() }
+            for (preview in targets) {
+                for (request in item.scrollRequests()) {
+                    try {
+                        preview.scroll(request)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        LOG.warn("Could not navigate Typst outline", error)
+                    }
+                }
+            }
+        }
+    }
+
+    fun serverStopped() {
+        if (!project.isDisposed) statusModel.serverStopped(this)
+        val removed = synchronized(previews) {
+            stopped = true
+            previews.values.toList().also { previews.clear() }
+        }
+        removed.forEach { it.onDisposed() }
+    }
+
     @JsonNotification("tinymist/compileStatus")
     fun handleCompileStatus(status: TinymistCompileStatus) {
-        if (!project.isDisposed) statusModel.update(descriptor, status)
+        if (!project.isDisposed) statusModel.update(this, status)
     }
 
     @JsonNotification("tinymist/documentOutline")
@@ -44,7 +94,7 @@ class TypstLspClient(
 
     @JsonNotification("tinymist/preview/dispose")
     fun handlePreviewDisposed(disposed: PreviewDisposed) {
-        descriptor.previewDisposed(disposed.taskId)
+        removePreview(disposed.taskId)?.onDisposed?.invoke()
     }
 
     @Suppress("UnstableApiUsage") // The suspending open request replaces the deprecated blocking openFile.
