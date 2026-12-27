@@ -1,0 +1,10 @@
+<idea-plugin>
+    <id>dev.thynanami.idea.typst</id>
+    <name>Typst</name>
+    <vendor>Nanami Nakano</vendor>
+    <description><![CDATA[
+        <p>Typst language support for IntelliJ-based IDEs.</p>
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+</idea-plugin>
