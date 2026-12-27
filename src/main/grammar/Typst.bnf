@@ -1,0 +1,188 @@
+{
+  parserClass="dev.thynanami.idea.typst.psi.PsiStructure"
+  psiClassPrefix="Psi"
+  psiImplClassSuffix="Impl"
+  psiPackage="dev.thynanami.idea.typst.psi"
+  psiImplPackage="dev.thynanami.idea.typst.psi.impl"
+  elementTypeHolderClass="dev.thynanami.idea.typst.psi.SyntaxKind"
+  elementTypeClass="dev.thynanami.idea.typst.psi.SyntaxElementType"
+  tokenTypeClass="dev.thynanami.idea.typst.psi.SyntaxTokenType"
+
+  extends("strong|emph|raw|ref|heading|list_item|enum_item|term_item|equation")=expr
+  extends("math_field_access|math_call|math_delimited|math_attach|math_frac|math_root")=expr
+  extends("code_block|parenthesized|array|dict|unary|binary|field_access|func_call")=expr
+  extends("closure|let_binding|destruct_assignment|set_rule|show_rule|contextual")=expr
+  extends("conditional|while_loop|for_loop|module_import|module_include|loop_break|loop_continue|func_return")=expr
+  // Using extends here would hide getMath() and getContentBlockList().
+  implements("math|content_block")="dev.thynanami.idea.typst.psi.PsiExpr"
+
+  tokens=[
+    ERROR='Error'
+    SPACE='Space'
+    PARBREAK='Parbreak'
+    SHEBANG='Shebang'
+    LINE_COMMENT='LineComment'
+    BLOCK_COMMENT='BlockComment'
+    TEXT='Text'
+    LINEBREAK='Linebreak'
+    ESCAPE='Escape'
+    SHORTHAND='Shorthand'
+    SMART_QUOTE='SmartQuote'
+    RAW_LANG='RawLang'
+    RAW_DELIM='RawDelim'
+    RAW_TRIMMED='RawTrimmed'
+    LINK='Link'
+    LABEL='Label'
+    REF_MARKER='RefMarker'
+    HEADING_MARKER='HeadingMarker'
+    LIST_MARKER='ListMarker'
+    ENUM_MARKER='EnumMarker'
+    TERM_MARKER='TermMarker'
+    MATH_TEXT='MathText'
+    MATH_IDENT='MathIdent'
+    MATH_SHORTHAND='MathShorthand'
+    MATH_ALIGN_POINT='MathAlignPoint'
+    MATH_PRIMES='MathPrimes'
+    HASH='Hash'
+    LEFT_BRACE='LeftBrace'
+    RIGHT_BRACE='RightBrace'
+    LEFT_BRACKET='LeftBracket'
+    RIGHT_BRACKET='RightBracket'
+    LEFT_PAREN='LeftParen'
+    RIGHT_PAREN='RightParen'
+    COMMA='Comma'
+    SEMICOLON='Semicolon'
+    COLON='Colon'
+    STAR='Star'
+    UNDERSCORE='Underscore'
+    DOLLAR='Dollar'
+    PLUS='Plus'
+    MINUS='Minus'
+    SLASH='Slash'
+    HAT='Hat'
+    DOT='Dot'
+    EQ='Eq'
+    EQ_EQ='EqEq'
+    EXCL_EQ='ExclEq'
+    LT='Lt'
+    LT_EQ='LtEq'
+    GT='Gt'
+    GT_EQ='GtEq'
+    PLUS_EQ='PlusEq'
+    HYPH_EQ='HyphEq'
+    STAR_EQ='StarEq'
+    SLASH_EQ='SlashEq'
+    DOTS='Dots'
+    ARROW='Arrow'
+    ROOT='Root'
+    BANG='Bang'
+    NOT='Not'
+    AND='And'
+    OR='Or'
+    NONE='None'
+    AUTO='Auto'
+    LET='Let'
+    SET='Set'
+    SHOW='Show'
+    CONTEXT='Context'
+    IF='If'
+    ELSE='Else'
+    FOR='For'
+    IN='In'
+    WHILE='While'
+    BREAK='Break'
+    CONTINUE='Continue'
+    RETURN='Return'
+    IMPORT='Import'
+    INCLUDE='Include'
+    AS='As'
+    IDENT='Ident'
+    BOOL='Bool'
+    INT='Int'
+    FLOAT='Float'
+    NUMERIC='Numeric'
+    STR='Str'
+  ]
+}
+
+file ::= markup
+
+fake expr ::=
+
+// Markup
+markup ::= markup_expr*
+private markup_expr ::= TEXT | LINEBREAK | ESCAPE | SHORTHAND | SMART_QUOTE | LINK | LABEL
+                      | strong | emph | raw | ref | heading | list_item | enum_item | term_item
+                      | equation | embedded_code_expr
+strong ::= STAR markup STAR
+emph ::= UNDERSCORE markup UNDERSCORE
+raw ::= RAW_DELIM RAW_LANG? (RAW_TRIMMED | TEXT)* RAW_DELIM
+ref ::= REF_MARKER content_block?
+heading ::= HEADING_MARKER markup
+list_item ::= LIST_MARKER markup
+enum_item ::= ENUM_MARKER markup
+term_item ::= TERM_MARKER markup COLON markup
+private embedded_code_expr ::= HASH code_expr SEMICOLON?
+
+// Math
+equation ::= DOLLAR math DOLLAR
+math ::= math_expr*
+private math_expr ::= math_primary | math_attach | math_frac
+private math_primary ::= MATH_TEXT | MATH_IDENT | MATH_SHORTHAND | MATH_PRIMES | MATH_ALIGN_POINT
+                       | LINEBREAK | ESCAPE | STR | embedded_code_expr | math_delimited | math_root
+                       | math_field_access | math_call
+math_delimited ::= (MATH_TEXT | MATH_SHORTHAND) math (MATH_TEXT | MATH_SHORTHAND)
+math_root ::= ROOT math_expr
+math_field_access ::= MATH_IDENT (DOT MATH_IDENT)+
+math_call ::= (MATH_IDENT | math_field_access) math_args
+math_attach ::= math_primary (MATH_PRIMES | (HAT | UNDERSCORE) math_expr)+
+math_frac ::= math_primary SLASH math_expr
+math_args ::= LEFT_PAREN (math_expr | named | spread | COMMA | SEMICOLON)* RIGHT_PAREN
+
+// Code
+code ::= (code_expr SEMICOLON?)*
+private code_expr ::= code_primary | field_access | func_call | binary
+private code_primary ::= IDENT | NONE | AUTO | INT | FLOAT | BOOL | NUMERIC | STR | LABEL | raw
+                       | code_block | content_block | equation | parenthesized | array | dict
+                       | unary | closure | let_binding | destruct_assignment | set_rule | show_rule
+                       | contextual | conditional | while_loop | for_loop | module_import | module_include
+                       | loop_break | loop_continue | func_return
+code_block ::= LEFT_BRACE code RIGHT_BRACE
+content_block ::= LEFT_BRACKET markup RIGHT_BRACKET
+parenthesized ::= LEFT_PAREN code_expr RIGHT_PAREN
+array ::= LEFT_PAREN (code_expr | spread | COMMA)* RIGHT_PAREN
+dict ::= LEFT_PAREN COLON? (named | keyed | spread | COMMA)* RIGHT_PAREN
+named ::= IDENT COLON (code_expr | math_expr | destructuring | UNDERSCORE)
+keyed ::= code_expr COLON code_expr
+unary ::= (NOT | PLUS | MINUS) code_expr
+binary ::= code_primary binary_op code_expr
+private binary_op ::= EQ | PLUS_EQ | HYPH_EQ | STAR_EQ | SLASH_EQ | OR | AND
+                    | EQ_EQ | EXCL_EQ | LT | LT_EQ | GT | GT_EQ | NOT? IN
+                    | PLUS | MINUS | STAR | SLASH
+field_access ::= code_primary DOT IDENT
+func_call ::= code_primary args
+args ::= LEFT_PAREN (code_expr | named | spread | COMMA)* RIGHT_PAREN content_block* | content_block+
+spread ::= DOTS (code_expr | math_expr)?
+closure ::= (IDENT params EQ | params ARROW) code_expr
+params ::= IDENT | UNDERSCORE | LEFT_PAREN (pattern | named | spread | COMMA)* RIGHT_PAREN
+private pattern ::= IDENT | UNDERSCORE | parenthesized | destructuring
+destructuring ::= LEFT_PAREN (pattern | named | spread | COMMA)* RIGHT_PAREN
+destruct_assignment ::= (destructuring | UNDERSCORE) EQ code_expr
+let_binding ::= LET (closure | pattern (EQ code_expr)?)
+set_rule ::= SET (IDENT | field_access) args (IF code_expr)?
+show_rule ::= SHOW code_expr? COLON code_expr
+contextual ::= CONTEXT code_expr
+conditional ::= IF code_expr block (ELSE (conditional | block))?
+private block ::= code_block | content_block
+while_loop ::= WHILE code_expr block
+for_loop ::= FOR pattern IN code_expr block
+module_import ::= IMPORT code_expr (AS IDENT)? (COLON import_targets?)?
+private import_targets ::= STAR | LEFT_PAREN import_items? RIGHT_PAREN | import_items
+import_items ::= import_item (COMMA import_item)* COMMA?
+private import_item ::= renamed_import_item | import_item_path
+import_item_path ::= IDENT (DOT IDENT)*
+renamed_import_item ::= import_item_path AS IDENT
+module_include ::= INCLUDE code_expr
+loop_break ::= BREAK
+loop_continue ::= CONTINUE
+func_return ::= RETURN code_expr?

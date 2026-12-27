@@ -1,3 +1,3 @@
 # Typst
 
-Typst language support for IntelliJ-based IDEs, implemented natively in Kotlin.
+Typst language support for IntelliJ-based IDEs.

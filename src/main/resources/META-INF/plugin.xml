@@ -7,4 +7,14 @@
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <fileType name="Typst"
+                  implementationClass="dev.thynanami.idea.typst.TypstFileType"
+                  fieldName="INSTANCE"
+                  language="Typst"
+                  extensions="typ"/>
+        <lang.parserDefinition language="Typst"
+                               implementationClass="dev.thynanami.idea.typst.psi.parser.TypstParserDefinition"/>
+    </extensions>
 </idea-plugin>

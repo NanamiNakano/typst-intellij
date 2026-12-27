@@ -1,0 +1,435 @@
+package dev.thynanami.idea.typst.psi.lexer
+
+import com.intellij.lexer.DelegateLexer
+import com.intellij.lexer.Lexer
+import com.intellij.lexer.LookAheadLexer
+import com.intellij.openapi.progress.ProgressManager
+import com.intellij.psi.tree.IElementType
+import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPR
+import dev.thynanami.idea.typst.psi.AtNewline
+import dev.thynanami.idea.typst.psi.BINARY_OP
+import dev.thynanami.idea.typst.psi.CODE_EXPR
+import dev.thynanami.idea.typst.psi.KEYWORD
+import dev.thynanami.idea.typst.psi.MAX_DEPTH
+import dev.thynanami.idea.typst.psi.PATTERN
+import dev.thynanami.idea.typst.psi.STMT
+import dev.thynanami.idea.typst.psi.TRIVIA
+import dev.thynanami.idea.typst.psi.UNARY_OP
+import dev.thynanami.idea.typst.psi.hasNewlines
+import dev.thynanami.idea.typst.psi.isIndented
+import dev.thynanami.idea.typst.psi.isTerminator
+import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
+
+// DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
+class TypstLexer : DelegateLexer(ModeLexer(SyntaxLexer()))
+
+// IntelliJ tokenizes before parsing, so the lexer must find where embedded code and math end.
+private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) {
+
+    private var source: CharSequence = ""
+    private var origin = 0
+    private var restartAfter = 0
+    private var depth = 0
+    private var committed = 0
+    private var lastEnd = 0
+    private var newline = false
+    private var parbreak = false
+
+    override fun getBufferSequence() = source
+
+    // State zero promises that an edit can be re-lexed without revisiting earlier tokens.
+    override fun getState() = tokenStart - origin
+
+    override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
+        depth = 0
+        restartAfter = 0
+        source = buffer
+        super.start(buffer, startOffset - initialState, endOffset, MARKUP)
+        while (tokenStart < startOffset && tokenType != null) advance()
+    }
+
+    override fun lookAhead(baseLexer: Lexer) {
+        if (input.tokenStart >= restartAfter) origin = input.tokenStart
+        restartAfter = maxOf(restartAfter, input.lookaheadEnd)
+        when (input.tokenType) {
+            Kind.HASH -> embedded(MARKUP)
+            Kind.DOLLAR -> equation(MARKUP)
+            else -> take()
+        }
+    }
+
+    private fun switch(mode: Int, offset: Int) = input.start(input.bufferSequence, offset, bufferEnd, mode)
+
+    override fun addToken(endOffset: Int, type: IElementType?) {
+        if (cacheSize and 1023 == 1023) ProgressManager.checkCanceled()
+        super.addToken(endOffset, type)
+    }
+
+    private fun take(mode: Int? = null) {
+        val end = input.tokenEnd
+        if (input.tokenType == Kind.RAW) source.splitRaw(input.tokenStart, end, ::addToken)
+        else addToken(input.tokenType)
+        if (mode == null) input.advance() else switch(mode, end)
+        committed = cacheSize
+        lastEnd = end
+        newline = false
+        parbreak = false
+    }
+
+    private inline fun scoped(body: () -> Unit) {
+        if (depth >= MAX_DEPTH) {
+            if (input.tokenType != null) take()
+            return
+        }
+        depth++
+        body()
+        depth--
+    }
+
+    private fun content(outer: Int = CODE) {
+        take(MARKUP)
+        markup(atStart = true)
+        if (input.tokenType == Kind.RIGHT_BRACKET) take(outer)
+    }
+
+    // In [*[x*] the '[' inside the stars cannot hide the content block's closing ']'.
+    private fun markup(
+        atStart: Boolean,
+        mode: AtNewline = AtNewline.Continue,
+        stop: IElementType? = null,
+        listMarker: Int = 0,
+    ): Unit = scoped {
+        var first = atStart
+        var brackets = 0
+        while (true) {
+            skipTrivia()
+            val kind = input.tokenType ?: break
+            if (kind == stop || kind == Kind.RIGHT_BRACKET && brackets == 0) break
+            if (newline && mode.stopAt(kind, parbreak) { source.isIndented(input.tokenStart, listMarker) }) break
+            val lineStart = first || newline
+            first = false
+            when (kind) {
+                Kind.LEFT_BRACKET -> {
+                    brackets++
+                    take()
+                }
+                Kind.RIGHT_BRACKET -> {
+                    brackets--
+                    take()
+                }
+                Kind.HASH -> embedded(MARKUP)
+                Kind.DOLLAR -> equation(MARKUP)
+                Kind.REF_MARKER -> {
+                    take()
+                    if (input.tokenType == Kind.LEFT_BRACKET) content(MARKUP)
+                }
+                Kind.STAR, Kind.UNDERSCORE -> {
+                    take()
+                    markup(false, AtNewline.StopParBreak, kind)
+                    if (!parbreak && input.tokenType == kind) take()
+                }
+                Kind.HEADING_MARKER -> {
+                    take()
+                    if (lineStart) markup(false, AtNewline.Stop, Kind.LABEL)
+                }
+                Kind.LIST_MARKER, Kind.ENUM_MARKER, Kind.TERM_MARKER -> {
+                    val marker = input.tokenStart
+                    take()
+                    if (!lineStart) continue
+                    if (kind == Kind.TERM_MARKER) {
+                        markup(false, AtNewline.Stop, Kind.COLON)
+                        if (input.tokenType == Kind.COLON && (!newline || source.isIndented(input.tokenStart, marker))) take()
+                    }
+                    markup(true, AtNewline.RequireColumn, listMarker = marker)
+                }
+                else -> take()
+            }
+        }
+    }
+
+    private fun equation(outer: Int) = scoped {
+        take(MATH)
+        val calls = ArrayDeque<Boolean>()
+        var ident = false
+        var argStart = false
+        var needsOperand = false
+        while (input.tokenType != null) {
+            val kind = input.tokenType
+            if (TRIVIA.contains(kind)) {
+                ident = false
+                take()
+                continue
+            }
+            if (argStart) {
+                argStart = false
+                if (mathArgPrefix()) {
+                    ident = false
+                    continue
+                }
+            }
+            when (kind) {
+                Kind.DOLLAR -> {
+                    take(outer)
+                    return@scoped
+                }
+                Kind.HASH -> embedded(MATH)
+                Kind.LEFT_BRACE, Kind.LEFT_PAREN -> {
+                    argStart = ident && kind == Kind.LEFT_PAREN
+                    calls.addLast(argStart)
+                    take()
+                }
+                Kind.RIGHT_PAREN, Kind.RIGHT_BRACE -> {
+                    // After a root or infix operator, a delimiter can be its operand.
+                    if (!needsOperand && (kind == Kind.RIGHT_PAREN || calls.lastOrNull() == false)) {
+                        calls.removeLastOrNull()
+                    }
+                    take()
+                }
+                Kind.COMMA, Kind.SEMICOLON -> {
+                    argStart = !needsOperand && calls.lastOrNull() == true
+                    take()
+                }
+                Kind.MATH_IDENT -> {
+                    take()
+                    val text = input.bufferSequence
+                    var pos = lastEnd
+                    while (pos + 1 < bufferEnd && text[pos] == '.' && isMathIdStart(Character.codePointAt(text, pos + 1))) {
+                        addToken(pos + 1, Kind.DOT)
+                        pos = text.mathIdentEnd(pos + 1, bufferEnd)
+                        addToken(pos, Kind.MATH_IDENT)
+                    }
+                    if (pos != lastEnd) switch(MATH, pos)
+                }
+                else -> take()
+            }
+            ident = kind == Kind.MATH_IDENT
+            needsOperand = kind == Kind.ROOT || kind == Kind.SLASH || kind == Kind.HAT || kind == Kind.UNDERSCORE
+        }
+    }
+
+    private fun mathArgPrefix(): Boolean {
+        val text = input.bufferSequence
+        val start = input.tokenStart
+        if (text.startsWith("..", start)) {
+            val end = start + 2
+            if (text.spaceOrEnd(end, bufferEnd) || text[end] in ".,;)$") return false
+            addToken(end, Kind.DOTS)
+            switch(MATH, end)
+        } else {
+            if (!isIdStart(Character.codePointAt(text, start))) return false
+            val colon = text.identEnd(start, bufferEnd)
+            if (colon == bufferEnd || text[colon] != ':' || text.startsWith(":=", colon) || text.startsWith("::=", colon)) {
+                return false
+            }
+            addToken(colon, if (colon == start + 1 && text[start] == '_') Kind.ERROR else Kind.IDENT)
+            val end = nextGraphemeEnd(text, colon, bufferEnd)
+            addToken(end, Kind.COLON)
+            switch(MATH, end)
+        }
+        return true
+    }
+
+    private fun embedded(outer: Int) {
+        take(CODE)
+        if (TRIVIA.contains(input.tokenType)) {
+            accept(Kind.ERROR)
+        } else {
+            val statement = STMT.contains(input.tokenType)
+            expression(atomic = true)
+            when (code()) {
+                Kind.SEMICOLON -> if (statement || adjacent) take()
+                Kind.ERROR -> if (statement) take()
+            }
+        }
+        // Editing beyond trailing trivia can pull it back into code.
+        restartAfter = maxOf(restartAfter, input.tokenStart)
+        resetCacheSize(committed)
+        switch(outer, lastEnd)
+        newline = false
+        parbreak = false
+    }
+
+    private val adjacent get() = input.tokenStart == lastEnd
+
+    private fun skipTrivia() {
+        while (TRIVIA.contains(input.tokenType)) {
+            when (input.tokenType) {
+                Kind.PARBREAK -> {
+                    newline = true
+                    parbreak = true
+                }
+                Kind.SPACE -> if (!newline) newline = source.hasNewlines(input.tokenStart, input.tokenEnd)
+            }
+            advanceLexer(input)
+        }
+    }
+
+    private fun code(): IElementType? {
+        skipTrivia()
+        return if (newline) null else input.tokenType
+    }
+
+    private fun accept(kind: IElementType): Boolean {
+        if (code() != kind) return false
+        take()
+        return true
+    }
+
+    private fun expect(kind: IElementType) {
+        val actual = code()
+        if (actual == kind || actual == Kind.ERROR || kind == Kind.IDENT && KEYWORD.contains(actual)) take()
+    }
+
+    private fun group() {
+        if (input.tokenType == Kind.LEFT_BRACKET) return content()
+        val closers = ArrayDeque<IElementType>()
+        do {
+            skipTrivia()
+            when (val kind = input.tokenType) {
+                null, Kind.RIGHT_BRACKET -> return
+                Kind.LEFT_PAREN, Kind.LEFT_BRACE -> {
+                    closers.addLast(if (kind == Kind.LEFT_PAREN) Kind.RIGHT_PAREN else Kind.RIGHT_BRACE)
+                    take()
+                }
+                // Leave a mismatched closer for the enclosing group.
+                Kind.RIGHT_PAREN, Kind.RIGHT_BRACE -> if (closers.removeLast() == kind) take()
+                Kind.SEMICOLON -> if (closers.last() == Kind.RIGHT_PAREN) closers.removeLast() else take()
+                Kind.LEFT_BRACKET -> content()
+                Kind.DOLLAR -> equation(CODE)
+                Kind.IMPORT -> moduleImport(closers.last() == Kind.RIGHT_PAREN)
+                else -> take()
+            }
+        } while (closers.isNotEmpty())
+    }
+
+    private fun block() {
+        when (code()) {
+            Kind.LEFT_BRACE, Kind.LEFT_BRACKET -> group()
+            Kind.ERROR -> take()
+        }
+    }
+
+    private fun pattern() {
+        val head = code() ?: return
+        when {
+            head == Kind.LEFT_PAREN -> group()
+            head == Kind.UNDERSCORE || head == Kind.ERROR || KEYWORD.contains(head) -> take()
+            ATOMIC_CODE_EXPR.contains(head) -> expression(atomic = true)
+        }
+    }
+
+    private fun expression(atomic: Boolean = false) {
+        if (code() == null) return
+        scoped {
+            while (true) {
+                val head = code() ?: break
+                if (!atomic && UNARY_OP.contains(head)) {
+                    take()
+                    continue
+                }
+                if (atomic || CODE_EXPR.contains(head) || head == Kind.ERROR) primary(head, atomic)
+                val params = head == Kind.IDENT || head == Kind.UNDERSCORE || head == Kind.LEFT_PAREN
+                if (!atomic && params && accept(Kind.ARROW)) continue
+                while (true) {
+                    val next = code() ?: return@scoped
+                    when {
+                        adjacent && (next == Kind.LEFT_PAREN || next == Kind.LEFT_BRACKET) -> group()
+                        next == Kind.DOT && (!atomic || adjacent && fieldFollows()) -> {
+                            take()
+                            expect(Kind.IDENT)
+                        }
+                        else -> break
+                    }
+                }
+                if (atomic) break
+                when (val op = code()) {
+                    Kind.NOT -> {
+                        take()
+                        if (!accept(Kind.IN)) break
+                    }
+                    else -> if (BINARY_OP.contains(op)) take() else break
+                }
+            }
+        }
+    }
+
+    private fun primary(head: IElementType, atomic: Boolean) {
+        when (head) {
+            Kind.LEFT_PAREN, Kind.LEFT_BRACE, Kind.LEFT_BRACKET -> group()
+            Kind.DOLLAR -> equation(CODE)
+            Kind.CONTEXT -> {
+                take()
+                // An atomic expression consumes the unexpected token even at a line break.
+                if (atomic && code() == null && input.tokenType != null) take() else expression(atomic)
+            }
+            Kind.LET -> {
+                take()
+                if (accept(Kind.IDENT)) {
+                    if (code() == Kind.LEFT_PAREN && adjacent) group()
+                } else pattern()
+                if (accept(Kind.EQ)) expression()
+            }
+            Kind.SET -> {
+                take()
+                expect(Kind.IDENT)
+                while (accept(Kind.DOT)) expect(Kind.IDENT)
+                accept(Kind.ERROR)
+                if (code() == Kind.LEFT_PAREN) group()
+                while (code() == Kind.LEFT_BRACKET && adjacent) content()
+                if (accept(Kind.IF)) expression()
+            }
+            Kind.SHOW -> {
+                take()
+                if (code() != Kind.COLON) expression()
+                if (accept(Kind.COLON)) expression()
+            }
+            Kind.IF -> {
+                do {
+                    take()
+                    expression()
+                    block()
+                    if (!accept(Kind.ELSE)) return
+                } while (code() == Kind.IF)
+                block()
+            }
+            Kind.WHILE, Kind.FOR -> {
+                take()
+                if (head == Kind.FOR) {
+                    pattern()
+                    if (accept(Kind.COMMA) && PATTERN.contains(code())) pattern()
+                    expect(Kind.IN)
+                }
+                expression()
+                block()
+            }
+            Kind.IMPORT -> moduleImport()
+            Kind.INCLUDE, Kind.RETURN -> {
+                take()
+                if (head != Kind.RETURN || CODE_EXPR.contains(code())) expression()
+            }
+            else -> take()
+        }
+    }
+
+    private fun moduleImport(allowNewlines: Boolean = false) {
+        take()
+        expression()
+        if (accept(Kind.AS)) expect(Kind.IDENT)
+        if (!accept(Kind.COLON) || accept(Kind.STAR)) return
+        val parens = accept(Kind.LEFT_PAREN)
+        // Import paths cannot nest. Even on an error the first closing delimiter ends the list.
+        while (true) {
+            skipTrivia()
+            if (input.tokenType.isTerminator() || newline && !parens && !allowNewlines) break
+            take()
+        }
+        if (parens && input.tokenType == Kind.RIGHT_PAREN) take()
+    }
+
+    private fun fieldFollows(): Boolean {
+        val text = input.bufferSequence
+        val start = input.tokenEnd
+        if (start == bufferEnd || !isIdStart(Character.codePointAt(text, start))) return false
+        return text[start] != '_' || start + 1 < bufferEnd && isIdContinue(Character.codePointAt(text, start + 1))
+    }
+}
