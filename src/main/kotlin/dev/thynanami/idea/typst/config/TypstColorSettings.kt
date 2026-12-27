@@ -7,14 +7,14 @@ import com.intellij.openapi.options.colors.AttributesDescriptor
 import com.intellij.openapi.options.colors.ColorDescriptor
 import com.intellij.openapi.options.colors.ColorSettingsPage
 import dev.thynanami.idea.typst.TypstColor
-import dev.thynanami.idea.typst.TypstIcons
+import dev.thynanami.idea.typst.TYPST_ICON
 
 private const val DOLLAR = "$"
 
 class TypstColorSettingsPage : ColorSettingsPage {
     override fun getDisplayName() = "Typst"
 
-    override fun getIcon() = TypstIcons.TYPST
+    override fun getIcon() = TYPST_ICON
 
     override fun getAttributeDescriptors(): Array<AttributesDescriptor> =
         TypstColor.entries.map { it.descriptor }.toTypedArray()

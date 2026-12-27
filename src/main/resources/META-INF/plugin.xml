@@ -33,7 +33,7 @@
         <enterHandlerDelegate implementation="dev.thynanami.idea.typst.editor.TypstEnterHandler" order="first"/>
         <toolWindow id="Typst Outline"
                     anchor="right"
-                    icon="/icons/typstFiletypeIcon.svg"
+                    icon="/icons/typst.svg"
                     factoryClass="dev.thynanami.idea.typst.lsp.outline.TypstOutlineToolWindowFactory"/>
         <statusBarWidgetFactory id="TypstWordCount"
                                 implementation="dev.thynanami.idea.typst.lsp.status.TypstWordCountWidgetFactory"

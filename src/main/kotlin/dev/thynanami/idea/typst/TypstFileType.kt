@@ -2,11 +2,15 @@ package dev.thynanami.idea.typst
 
 import com.intellij.lang.Language
 import com.intellij.openapi.fileTypes.LanguageFileType
+import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.vfs.VirtualFile
+import javax.swing.Icon
+
+val TYPST_ICON: Icon = IconLoader.getIcon("/icons/typst.svg", TypstFileTypeBase::class.java)
 
 sealed class TypstFileTypeBase(language: Language, val textMateBundleName: String) :
     LanguageFileType(language) {
-    override fun getIcon() = TypstIcons.TYPST
+    override fun getIcon() = TYPST_ICON
 }
 
 object TypstFileType : TypstFileTypeBase(TypstLanguage, "typst") {

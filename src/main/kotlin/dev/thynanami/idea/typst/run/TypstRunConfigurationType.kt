@@ -4,13 +4,13 @@ import com.intellij.execution.configurations.SimpleConfigurationType
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.NotNullLazyValue
-import dev.thynanami.idea.typst.TypstIcons
+import dev.thynanami.idea.typst.TYPST_ICON
 
 class TypstRunConfigurationType : SimpleConfigurationType(
     "TypstCompilePdf",
     "typst",
     "Compile or watch a typst document",
-    NotNullLazyValue.lazy { TypstIcons.TYPST },
+    NotNullLazyValue.lazy { TYPST_ICON },
 ), DumbAware {
     override fun createTemplateConfiguration(project: Project) = TypstRunConfiguration(project, this, "Compile")
 

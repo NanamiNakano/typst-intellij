@@ -7,11 +7,10 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.api.LspIntegrationProvider
 import com.intellij.platform.lsp.api.lsWidget.LspClientWidgetItem
-import dev.thynanami.idea.typst.TypstIcons
+import dev.thynanami.idea.typst.TYPST_ICON
 import dev.thynanami.idea.typst.config.TypstSettingsConfigurable
 import dev.thynanami.idea.typst.isLocalTypstFile
 import java.nio.file.Path
-
 
 class TypstLspServerSupportProvider : LspIntegrationProvider, PluginAware {
     private lateinit var pluginPath: Path
@@ -20,31 +19,14 @@ class TypstLspServerSupportProvider : LspIntegrationProvider, PluginAware {
         pluginPath = pluginDescriptor.pluginPath
     }
 
-    override fun fileOpened(
-        project: Project,
-        file: VirtualFile,
-        clientStarter: LspIntegrationProvider.LspClientStarter,
-    ) {
-        if (!file.isLocalTypstFile()) {
-            return
+    override fun fileOpened(project: Project, file: VirtualFile, clientStarter: LspIntegrationProvider.LspClientStarter) {
+        if (file.isLocalTypstFile()) {
+            clientStarter.ensureClientStarted(TinymistLanguageServerDescriptor(TinymistBinary.resolve(pluginPath), project))
         }
-
-        clientStarter.ensureClientStarted(
-            TinymistLanguageServerDescriptor(TinymistBinary.resolve(pluginPath), project)
-        )
     }
 
-    override fun createWidgetItem(
-        lspClient: LspClient,
-        currentFile: VirtualFile?,
-    ): LspClientWidgetItem {
-        return object : LspClientWidgetItem(
-            lspClient,
-            currentFile,
-            TypstIcons.TYPST,
-            TypstSettingsConfigurable::class.java
-        ) {
+    override fun createWidgetItem(lspClient: LspClient, currentFile: VirtualFile?): LspClientWidgetItem =
+        object : LspClientWidgetItem(lspClient, currentFile, TYPST_ICON, TypstSettingsConfigurable::class.java) {
             override val widgetActionText = "Tinymist"
         }
-    }
 }

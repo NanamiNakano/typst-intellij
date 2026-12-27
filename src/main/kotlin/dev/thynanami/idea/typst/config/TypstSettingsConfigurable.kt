@@ -1,5 +1,7 @@
 package dev.thynanami.idea.typst.config
 
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.options.BoundConfigurable
@@ -17,7 +19,6 @@ import com.intellij.ui.dsl.builder.selected
 import com.intellij.ui.dsl.builder.toNullableProperty
 import dev.thynanami.idea.typst.lsp.TinymistLanguageServer
 import dev.thynanami.idea.typst.lsp.TinymistBinary
-import dev.thynanami.idea.typst.Notifier
 
 class TypstSettingsConfigurable : BoundConfigurable("Typst") {
     private val settings = service<TypstSettings>()
@@ -78,7 +79,9 @@ class TypstSettingsConfigurable : BoundConfigurable("Typst") {
                 scrollSyncOnKeyboard = previous.scrollSyncOnKeyboard,
             ) == previous) return
 
-        Notifier.info("Restarting Tinymist server...")
+        NotificationGroupManager.getInstance().getNotificationGroup("Typst")
+            .createNotification("Restarting Tinymist server...", NotificationType.INFORMATION)
+            .notify(null)
         ProjectManager.getInstance().openProjects.forEach {
             it.service<TinymistLanguageServer>().restart()
         }

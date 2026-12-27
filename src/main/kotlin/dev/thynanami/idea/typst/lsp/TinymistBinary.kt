@@ -1,10 +1,11 @@
 package dev.thynanami.idea.typst.lsp
 
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.util.SystemInfo
 import dev.thynanami.idea.typst.BuildConfig
 import dev.thynanami.idea.typst.config.BinarySource
 import dev.thynanami.idea.typst.config.TypstSettings
-import dev.thynanami.idea.typst.Notifier
 import java.io.File
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermission.OWNER_EXECUTE
@@ -34,9 +35,13 @@ object TinymistBinary {
     val problem = pathProblem(settings.customBinaryPath)
       ?: return Path.of(settings.customBinaryPath)
 
-    Notifier.warn(
-      "Your Tinymist binary (${settings.customBinaryPath}) is invalid: $problem.\n\n Falling back to the bundled Tinymist $BUNDLED_VERSION."
-    )
+    NotificationGroupManager.getInstance().getNotificationGroup("Typst")
+      .createNotification(
+        "Custom Tinymist binary is unusable",
+        "$problem. Using the bundled Tinymist $BUNDLED_VERSION instead.",
+        NotificationType.WARNING,
+      )
+      .notify(null)
     return null
   }
 

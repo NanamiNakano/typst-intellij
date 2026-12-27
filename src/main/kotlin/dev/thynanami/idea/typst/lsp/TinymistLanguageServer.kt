@@ -9,13 +9,13 @@ import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorManagerEvent
 import com.intellij.openapi.fileEditor.FileEditorManagerListener
+import com.intellij.openapi.fileEditor.TextEditorWithPreview
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.lsp.api.LspClient
 import com.intellij.platform.lsp.api.LspClientManager
 import com.intellij.platform.lsp.api.LspServerState
 import dev.thynanami.idea.typst.editor.TypstPreviewEditor
-import dev.thynanami.idea.typst.editor.TypstSplitEditor
 import dev.thynanami.idea.typst.isLocalTypstFile
 import dev.thynanami.idea.typst.lsp.status.TypstStatusModel
 import kotlinx.coroutines.CancellationException
@@ -89,7 +89,7 @@ class TinymistLanguageServer(private val project: Project, private val scope: Co
             val client = running()?.takeIf { it.descriptor === descriptor } ?: return@launch
             // The platform's status bar restart also reaches this lifecycle callback.
             FileEditorManager.getInstance(project).allEditors
-                .filterIsInstance<TypstSplitEditor>()
+                .filterIsInstance<TextEditorWithPreview>()
                 .mapNotNull { it.previewEditor as? TypstPreviewEditor }
                 .forEach { it.restorePreview(client) }
             DaemonCodeAnalyzer.getInstance(project).restart("Tinymist language server initialized")
