@@ -16,5 +16,13 @@
                   extensions="typ"/>
         <lang.parserDefinition language="Typst"
                                implementationClass="dev.thynanami.idea.typst.psi.parser.TypstParserDefinition"/>
+        <lang.syntaxHighlighterFactory language="Typst"
+                                       implementationClass="dev.thynanami.idea.typst.highlighting.TypstSyntaxHighlighterFactory"/>
+        <annotator language="Typst"
+                   implementationClass="dev.thynanami.idea.typst.highlighting.TypstAnnotator"/>
+        <colorSettings displayName="Typst"
+                       implementation="dev.thynanami.idea.typst.highlighting.TypstColorSettingsPage"/>
+        <additionalTextAttributes scheme="Default" file="colors/Typst.xml"/>
+        <additionalTextAttributes scheme="Darcula" file="colors/Typst.xml"/>
     </extensions>
 </idea-plugin>

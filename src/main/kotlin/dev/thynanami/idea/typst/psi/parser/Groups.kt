@@ -2,12 +2,14 @@ package dev.thynanami.idea.typst.psi.parser
 
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
-import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPR
+import dev.thynanami.idea.typst.psi.ARG
+import dev.thynanami.idea.typst.psi.ARRAY_OR_DICT_ITEM
 import dev.thynanami.idea.typst.psi.AtNewline
-import dev.thynanami.idea.typst.psi.CODE_EXPR
+import dev.thynanami.idea.typst.psi.DESTRUCTURING_ITEM
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
-import dev.thynanami.idea.typst.psi.PATTERN
+import dev.thynanami.idea.typst.psi.PARAM
+import dev.thynanami.idea.typst.psi.PATTERN_LEAF
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.isTerminator
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
@@ -47,7 +49,7 @@ private inline fun Parser.parenItems(starters: TokenSet, item: () -> Unit): Bool
     var count = 0
     var comma = false
     while (!tokenType.isTerminator()) {
-        if (!at(Kind.DOTS) && !at(starters)) {
+        if (!at(starters)) {
             unexpected()
             continue
         }
@@ -100,7 +102,7 @@ private fun Parser.parenthesizedOrArrayOrDict(allowParams: Boolean = false): IEl
             dict = true
             canBeParams = false
         }
-        parenItems(CODE_EXPR) {
+        parenItems(ARRAY_OR_DICT_ITEM) {
             if (tokenType == Kind.DOTS) {
                 spread()
                 canBeParams = false
@@ -152,7 +154,7 @@ internal fun Parser.args() {
         withNlMode(AtNewline.Continue) {
             advanceLexer()
             val seen = HashSet<String>()
-            parenItems(CODE_EXPR) { arg(seen) }
+            parenItems(ARG) { arg(seen) }
         }
     }
     while (directlyAt(Kind.LEFT_BRACKET)) contentBlock()
@@ -182,10 +184,10 @@ internal fun Parser.params() {
         advanceLexer()
         val seen = HashSet<String>()
         var sink = false
-        parenItems(PATTERN) {
+        parenItems(PARAM) {
             val param = mark()
             if (eatIf(Kind.DOTS)) {
-                if (at(ATOMIC_CODE_EXPR)) patternLeaf(false, seen)
+                if (at(PATTERN_LEAF)) patternLeaf(false, seen)
                 if (sink) error("Only one argument sink is allowed")
                 sink = true
                 param.done(Kind.SPREAD)
@@ -219,7 +221,7 @@ internal fun Parser.pattern(reassignment: Boolean = false, seen: MutableSet<Stri
 
 private fun Parser.patternLeaf(reassignment: Boolean, seen: MutableSet<String>) {
     if (at(KEYWORD)) return unexpected("Expected pattern")
-    if (!at(ATOMIC_CODE_EXPR)) return expected("pattern")
+    if (!at(PATTERN_LEAF)) return expected("pattern")
     val index = rawTokenIndex()
     val name = if (tokenType == Kind.IDENT) tokenText else null
     codeExprPrec(atomic = true, minPrec = 0)
@@ -235,10 +237,10 @@ private fun Parser.destructuringOrParenthesized(reassignment: Boolean, seen: Mut
     var positional = false
     val single = withNlMode(AtNewline.Continue) {
         advanceLexer()
-        parenItems(PATTERN) {
+        parenItems(DESTRUCTURING_ITEM) {
             val m = mark()
             if (eatIf(Kind.DOTS)) {
-                if (at(ATOMIC_CODE_EXPR)) patternLeaf(reassignment, seen)
+                if (at(PATTERN_LEAF)) patternLeaf(reassignment, seen)
                 if (sink) error("Only one destructuring sink is allowed")
                 sink = true
                 m.done(Kind.SPREAD)

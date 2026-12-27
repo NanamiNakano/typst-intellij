@@ -11,31 +11,27 @@ internal object Suite {
     private val header = Regex("(?m)^--- ")
     private val note = Regex("(?m)^ *// (Error|Warning|Hint):[^\n]*\n")
 
-    data class Case(val file: File, val name: String, val source: String, val expected: String)
+    data class Case(val name: String, val source: String)
 
-    private val casesByDirectory by lazy {
+    private val filesByDirectory by lazy {
         root.walkTopDown()
             .filter { it.isFile && it.extension == "typ" }
-            .sortedBy { it.invariantSeparatorsPath }
-            .flatMap(::readCases)
-            .groupBy { it.file.parentFile.relativeTo(root).invariantSeparatorsPath.ifEmpty { "." } }
-            .also { check(it.isNotEmpty()) { "No Typst test cases in $root" } }
+            .map { it.relativeTo(root).invariantSeparatorsPath.removeSuffix(".typ") }
+            .sorted()
+            .groupBy { it.substringBeforeLast('/', ".") }
+            .also { check(it.isNotEmpty()) { "No Typst test files in $root" } }
     }
 
-    val directories get() = casesByDirectory.keys
+    val directories get() = filesByDirectory.keys
 
-    fun cases(directory: String) = casesByDirectory.getValue(directory)
+    fun files(directory: String) = filesByDirectory.getValue(directory)
 
-    private fun readCases(file: File): List<Case> {
-        val sections = file.readText().split(header).drop(1)
-        val expected = file.resolveSibling("${file.nameWithoutExtension}.txt").readLines()
-        check(sections.size == expected.size) {
-            "$file has ${sections.size} cases and ${expected.size} expectations"
-        }
-        return sections.zip(expected) { section, tree ->
+    fun cases(file: String): List<Case> {
+        val sections = root.resolve("$file.typ").readText().split(header).drop(1)
+        return sections.map { section ->
             val name = section.substringBefore(' ')
             val source = section.substringAfter('\n').replace(note, "")
-            Case(file, name, source, tree)
+            Case(name, source)
         }
     }
 }

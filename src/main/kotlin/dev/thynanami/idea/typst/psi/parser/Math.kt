@@ -3,6 +3,7 @@ package dev.thynanami.idea.typst.psi.parser
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.AtNewline
+import dev.thynanami.idea.typst.psi.MATH_EXPR
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.isMathAlphabetic
@@ -14,11 +15,6 @@ private val DELIMITED_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_BRACE, Kind.
 private val ARGS_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_PAREN)
 private val ARG_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_PAREN, Kind.COMMA, Kind.SEMICOLON)
 private val SCRIPTS = TokenSet.create(Kind.HAT, Kind.UNDERSCORE)
-private val MATH_EXPR = TokenSet.create(
-    Kind.HASH, Kind.MATH_IDENT, Kind.DOT, Kind.COMMA, Kind.SEMICOLON, Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_PAREN,
-    Kind.RIGHT_PAREN, Kind.MATH_TEXT, Kind.MATH_SHORTHAND, Kind.LINEBREAK, Kind.MATH_ALIGN_POINT, Kind.MATH_PRIMES,
-    Kind.ESCAPE, Kind.STR, Kind.ROOT, Kind.BANG,
-)
 
 internal fun Parser.equation() {
     val equation = mark()
@@ -56,7 +52,7 @@ private fun Parser.mathExprPrec(minPrec: Int = 0, stop: IElementType? = null) {
         var continuable = false
         when (tokenType) {
             Kind.HASH -> embeddedCodeExpr()
-            Kind.MATH_IDENT -> {
+            Kind.MATH_IDENT, Kind.MATH_FIELD_ACCESS -> {
                 advanceLexer()
                 while (directlyAt(Kind.DOT) && rawLookup(1) == Kind.MATH_IDENT) {
                     advanceLexer()

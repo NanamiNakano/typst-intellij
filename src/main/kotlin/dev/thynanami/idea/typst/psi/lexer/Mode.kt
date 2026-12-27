@@ -5,6 +5,7 @@ import com.intellij.lexer.Lexer
 import com.intellij.lexer.LookAheadLexer
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.tree.IElementType
+import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPR
 import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.BINARY_OP
@@ -12,7 +13,9 @@ import dev.thynanami.idea.typst.psi.CODE_EXPR
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PATTERN
+import dev.thynanami.idea.typst.psi.PATTERN_LEAF
 import dev.thynanami.idea.typst.psi.STMT
+import dev.thynanami.idea.typst.psi.SyntaxTokenType
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.UNARY_OP
 import dev.thynanami.idea.typst.psi.hasNewlines
@@ -20,11 +23,23 @@ import dev.thynanami.idea.typst.psi.isIndented
 import dev.thynanami.idea.typst.psi.isTerminator
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
+internal val FUNCTION = SyntaxTokenType("Function")
+internal val INTERPOLATED = SyntaxTokenType("Interpolated")
+internal val PUNCTUATION = SyntaxTokenType("Punctuation")
+
+private val CALL_OPENERS = TokenSet.create(Kind.LEFT_PAREN, Kind.LEFT_BRACKET)
+private val CODE_DELIMITERS = TokenSet.create(
+    Kind.LEFT_PAREN, Kind.RIGHT_PAREN, Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET,
+)
+private val HASH_TARGETS = TokenSet.andNot(
+    ATOMIC_CODE_EXPR, TokenSet.create(Kind.LABEL, Kind.DOLLAR, Kind.RAW, Kind.RAW_DELIM),
+)
+
 // DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
-class TypstLexer : DelegateLexer(ModeLexer(SyntaxLexer()))
+class TypstLexer(highlighting: Boolean = false) : DelegateLexer(ModeLexer(SyntaxLexer(), highlighting))
 
 // IntelliJ tokenizes before parsing, so the lexer must find where embedded code and math end.
-private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) {
+private class ModeLexer(private val input: SyntaxLexer, private val highlighting: Boolean) : LookAheadLexer(input) {
 
     private var source: CharSequence = ""
     private var origin = 0
@@ -62,6 +77,11 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
 
     override fun addToken(endOffset: Int, type: IElementType?) {
         if (cacheSize and 1023 == 1023) ProgressManager.checkCanceled()
+        if (highlighting && cacheSize > 0 && CALL_OPENERS.contains(type)) {
+            when (getCachedType(cacheSize - 1)) {
+                Kind.IDENT, Kind.MATH_IDENT, INTERPOLATED -> replaceCachedType(cacheSize - 1, FUNCTION)
+            }
+        }
         super.addToken(endOffset, type)
     }
 
@@ -69,6 +89,9 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
         val end = input.tokenEnd
         if (input.tokenType == Kind.RAW) source.splitRaw(input.tokenStart, end, ::addToken)
         else addToken(input.tokenType)
+        if (highlighting && (input.state == CODE || mode == CODE) && CODE_DELIMITERS.contains(input.tokenType)) {
+            replaceCachedType(cacheSize - 1, PUNCTUATION)
+        }
         if (mode == null) input.advance() else switch(mode, end)
         committed = cacheSize
         lastEnd = end
@@ -230,12 +253,14 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
     }
 
     private fun embedded(outer: Int) {
+        val hash = cacheSize
         take(CODE)
-        if (TRIVIA.contains(input.tokenType)) {
+        val head = input.tokenType
+        if (TRIVIA.contains(head)) {
             accept(Kind.ERROR)
         } else {
-            val statement = STMT.contains(input.tokenType)
-            expression(atomic = true)
+            val statement = STMT.contains(head)
+            expression(atomic = true, interpolateFields = highlighting)
             when (code()) {
                 Kind.SEMICOLON -> if (statement || adjacent) take()
                 Kind.ERROR -> if (statement) take()
@@ -244,6 +269,10 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
         // Editing beyond trailing trivia can pull it back into code.
         restartAfter = maxOf(restartAfter, input.tokenStart)
         resetCacheSize(committed)
+        if (highlighting && HASH_TARGETS.contains(head) && cacheSize > hash + 1) {
+            if (getCachedType(hash + 1) == Kind.IDENT) replaceCachedType(hash + 1, INTERPOLATED)
+            replaceCachedType(hash, getCachedType(hash + 1))
+        }
         switch(outer, lastEnd)
         newline = false
         parbreak = false
@@ -314,11 +343,11 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
         when {
             head == Kind.LEFT_PAREN -> group()
             head == Kind.UNDERSCORE || head == Kind.ERROR || KEYWORD.contains(head) -> take()
-            ATOMIC_CODE_EXPR.contains(head) -> expression(atomic = true)
+            PATTERN_LEAF.contains(head) -> expression(atomic = true)
         }
     }
 
-    private fun expression(atomic: Boolean = false) {
+    private fun expression(atomic: Boolean = false, interpolateFields: Boolean = false) {
         if (code() == null) return
         scoped {
             while (true) {
@@ -333,10 +362,13 @@ private class ModeLexer(private val input: SyntaxLexer) : LookAheadLexer(input) 
                 while (true) {
                     val next = code() ?: return@scoped
                     when {
-                        adjacent && (next == Kind.LEFT_PAREN || next == Kind.LEFT_BRACKET) -> group()
+                        adjacent && CALL_OPENERS.contains(next) -> group()
                         next == Kind.DOT && (!atomic || adjacent && fieldFollows()) -> {
                             take()
                             expect(Kind.IDENT)
+                            if (interpolateFields && getCachedType(cacheSize - 1) == Kind.IDENT) {
+                                replaceCachedType(cacheSize - 1, INTERPOLATED)
+                            }
                         }
                         else -> break
                     }

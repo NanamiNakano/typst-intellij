@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use typst_syntax::{SyntaxKind, SyntaxNode, parse};
+use typst_syntax::{LinkedNode, SyntaxKind, SyntaxNode, Tag, highlight, parse};
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
@@ -14,27 +14,38 @@ fn main() -> io::Result<()> {
             "usage: typst-fixtures <input-dir> <output-dir>",
         ));
     };
-    generate(input, output)
+    let highlights = output.join("typst-highlights");
+    generate(input, &output.join("typst-trees"), &highlights)?;
+    let mut tags = String::new();
+    for tag in Tag::LIST {
+        writeln!(tags, "{tag:?}").unwrap();
+    }
+    fs::write(highlights.join("tags.txt"), tags)
 }
 
-fn generate(input: &Path, output: &Path) -> io::Result<()> {
-    fs::create_dir_all(output)?;
+fn generate(input: &Path, trees: &Path, highlights: &Path) -> io::Result<()> {
+    fs::create_dir_all(trees)?;
+    fs::create_dir_all(highlights)?;
     for entry in fs::read_dir(input)? {
         let entry = entry?;
-        let target = output.join(entry.file_name());
+        let tree = trees.join(entry.file_name());
+        let tags = highlights.join(entry.file_name());
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            generate(&entry.path(), &target)?;
+            generate(&entry.path(), &tree, &tags)?;
         } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "typ") {
             let source = fs::read_to_string(entry.path())?;
-            fs::write(target.with_extension("txt"), expectations(&source)?)?;
+            let (structure, ranges) = expectations(&source)?;
+            fs::write(tree.with_extension("txt"), structure)?;
+            fs::write(tags.with_extension("txt"), ranges)?;
         }
     }
     Ok(())
 }
 
-fn expectations(source: &str) -> io::Result<String> {
-    let mut out = String::new();
+fn expectations(source: &str) -> io::Result<(String, String)> {
+    let mut trees = String::new();
+    let mut ranges = String::new();
     let mut lines = source.lines().peekable();
     while let Some(line) = lines.next() {
         let Some(header) = line.strip_prefix("--- ") else {
@@ -58,15 +69,32 @@ fn expectations(source: &str) -> io::Result<String> {
         }
 
         let parsed = parse(&body);
-        write!(out, "{name} ").unwrap();
+        write!(trees, "{name} ").unwrap();
+        ranges.push_str(name);
         if parsed.errors_and_warnings().0.is_empty() {
-            describe(&parsed, &mut out);
+            describe(&parsed, &mut trees);
+            highlights(&LinkedNode::new(&parsed), &mut ranges, &mut 0);
         } else {
-            out.push_str("Error");
+            trees.push_str("Error");
+            ranges.push_str(" Skip");
         }
-        out.push('\n');
+        trees.push('\n');
+        ranges.push('\n');
     }
-    Ok(out)
+    Ok((trees, ranges))
+}
+
+fn highlights(node: &LinkedNode, out: &mut String, offset: &mut usize) {
+    let start = *offset;
+    *offset += node.leaf_text().encode_utf16().count();
+    for child in node.children() {
+        highlights(&child, out, offset);
+    }
+    if start != *offset
+        && let Some(tag) = highlight(node)
+    {
+        write!(out, " {start}..{offset}={tag:?}").unwrap();
+    }
 }
 
 // Match IntelliJ's whitespace tokens, UTF-16 offsets and omission of zero-width nodes.

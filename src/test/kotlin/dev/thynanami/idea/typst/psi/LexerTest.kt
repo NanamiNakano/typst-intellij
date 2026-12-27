@@ -1,6 +1,7 @@
-package dev.thynanami.idea.typst
+package dev.thynanami.idea.typst.psi
 
 import com.intellij.testFramework.LexerTestCase
+import dev.thynanami.idea.typst.Suite
 import dev.thynanami.idea.typst.psi.lexer.TypstLexer
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -19,12 +20,14 @@ internal class LexerTest(private val directory: String) : LexerTestCase() {
 
     @Test
     fun restart() {
-        for (case in Suite.cases(directory)) {
-            try {
-                checkCorrectRestart(case.source)
-                checkCorrectRestartUsingPosition(case.source)
-            } catch (failure: AssertionError) {
-                throw AssertionError("${case.file} ${case.name}", failure)
+        for (file in Suite.files(directory)) {
+            for ((name, source) in Suite.cases(file)) {
+                try {
+                    checkCorrectRestart(source)
+                    checkCorrectRestartUsingPosition(source)
+                } catch (failure: AssertionError) {
+                    throw AssertionError("$file $name", failure)
+                }
             }
         }
     }

@@ -36,7 +36,7 @@ val typstSuite = vendor.git("typst") {
 }
 
 val generateTypstFixtures = tasks.register<Exec>("generateTypstFixtures") {
-    description = "Generate normalized trees with the Typst compiler"
+    description = "Generate parser and highlighting fixtures with typst-syntax"
     val suite = typstSuite.asFile
     val output = layout.buildDirectory.dir("generated/typst-fixtures").get().asFile
 
@@ -53,9 +53,8 @@ val generateTypstFixtures = tasks.register<Exec>("generateTypstFixtures") {
 
 tasks {
     processTestResources {
-        into("typst") {
-            from(typstSuite, generateTypstFixtures)
-        }
+        into("typst") { from(typstSuite) }
+        from(generateTypstFixtures)
     }
 
     generateParser {
