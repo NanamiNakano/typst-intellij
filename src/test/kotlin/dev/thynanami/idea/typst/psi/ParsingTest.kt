@@ -2,15 +2,12 @@ package dev.thynanami.idea.typst.psi
 
 import com.intellij.lang.ASTNode
 import com.intellij.psi.TokenType
-import com.intellij.testFramework.ParsingTestCase
 import dev.thynanami.idea.typst.Suite
-import dev.thynanami.idea.typst.psi.parser.TypstParserDefinition
+import dev.thynanami.idea.typst.ParsingTestCase
 
-class ParsingTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
-    override fun getTestDataPath() = Suite.path
-
+class ParsingTest : ParsingTestCase() {
     fun testTrees() = Suite.compare("typst-trees") { name, source ->
-        " " + tree(parseFile(name, source).firstChild.node)
+        " " + tree(parse(name, source).firstChild.node)
     }
 
     // The platform omits zero-width leaves such as raw trimming boundaries.

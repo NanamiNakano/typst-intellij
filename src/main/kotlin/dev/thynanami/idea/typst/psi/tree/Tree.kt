@@ -16,7 +16,14 @@ internal val PsiElement.syntaxKind: IElementType get() = node.elementType
 val PsiElement.childElements: Sequence<PsiElement>
     get() = generateSequence(firstChild) { it.nextSibling }
 
-internal val PsiElement.nextSignificantSibling: PsiElement?
+/** Zero-based position among all children, including trivia. */
+val PsiElement.indexInParent: Int
+    get() = generateSequence(node.treePrev) { it.treePrev }.count()
+
+val PsiElement.prevSignificantSibling: PsiElement?
+    get() = PsiTreeUtil.skipWhitespacesAndCommentsBackward(this)
+
+val PsiElement.nextSignificantSibling: PsiElement?
     get() = PsiTreeUtil.skipWhitespacesAndCommentsForward(this)
 
 internal fun PsiElement.after(marker: IElementType): PsiElement? =

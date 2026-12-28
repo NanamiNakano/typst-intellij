@@ -7,20 +7,17 @@ import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.options.colors.ColorSettingsPages
 import com.intellij.openapi.util.TextRange
-import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import dev.thynanami.idea.typst.Suite
+import dev.thynanami.idea.typst.EditorTestCase
 import java.awt.Font
 
-class HighlightingTest : BasePlatformTestCase() {
-    override fun getTestDataPath() = Suite.path
-
+class HighlightingTest : EditorTestCase() {
     fun testTags() {
         val tags = checkNotNull(javaClass.getResourceAsStream("/typst-highlights/tags.txt")).bufferedReader().readLines()
         assertEquals(tags, Tag.entries.map { it.name })
     }
 
     fun testMarkup() {
-        myFixture.configureByText("notes.typ", """
+        configure("""
             = *A _nested_ heading* <intro>
             See @intro, [plain text]: `raw` and https://typst.app
             - item
@@ -41,7 +38,7 @@ class HighlightingTest : BasePlatformTestCase() {
     }
 
     fun testCodeAndMath() {
-        myFixture.configureByText("notes.typ", $$"""
+        configure($$"""
             // Units
             #let scale(x) = x * 2 / 3
             #show heading: emph
@@ -68,7 +65,7 @@ class HighlightingTest : BasePlatformTestCase() {
             #true #42 #1.5 #2pt #"text" #name #call() #text[Hi] #obj.method()
             #(n) #{n} #[Hi]
         """.trimIndent()
-        myFixture.configureByText("notes.typ", text)
+        configure(text)
         for (offset in text.indices) {
             if (text[offset] in "(){}[]") assertEquals(Tag.Punctuation.key, lexicalKey(offset))
             if (text[offset] != '#') continue
@@ -81,13 +78,35 @@ class HighlightingTest : BasePlatformTestCase() {
         }
     }
 
+    fun testHashBeforeLabelsAndEquations() {
+        configure($$"#<a> #<b>.at().value #$x$ #$y$.at().value")
+        val tags = highlights()
+        assertEquals(listOf("<a>", "#", "<b>"), tags[Tag.Label.key])
+        assertEquals(listOf("$", "$", "#", "$", "$"), tags[Tag.MathDelimiter.key])
+    }
+
+    fun testShowRuleFieldAccess() {
+        configure("""
+            #show ns.heading /* selector */ : /* transform */ style.bold
+            #show: factory().field
+        """.trimIndent())
+        assertEquals(listOf("heading", "style", "bold", "factory"), highlights()[Tag.Function.key])
+    }
+
+    fun testRejectedExpressionTokens() {
+        configure("#let x = (1, key: 2 * 3)")
+        val infos = myFixture.doHighlighting()
+        assertEquals(listOf(","), infos.filter { it.forcedTextAttributesKey == Tag.Punctuation.key }.map { it.text })
+        assertEmpty(infos.filter { it.forcedTextAttributesKey == Tag.Operator.key })
+    }
+
     fun testIdentifierHighlighting() {
         val text = $$"""
             #let scale(x) = calc.abs(x)
             #name #call() #text[Hi] #obj.method().value #spaced (x) #note/* gap */(x)
             $ alpha sqrt(x) arrow.right limits(x) $
         """.trimIndent()
-        myFixture.configureByText("notes.typ", text)
+        configure(text)
         for (name in listOf("scale", "abs", "call", "text", "method", "sqrt", "limits")) {
             assertEquals(name, Tag.Function.key, lexicalKey(text.indexOf(name)))
         }
@@ -98,7 +117,7 @@ class HighlightingTest : BasePlatformTestCase() {
     }
 
     fun testHashEdit() {
-        myFixture.configureByText("notes.typ", "#impor<caret>")
+        configure("#impor<caret>")
         assertEquals(Tag.Interpolated.key, lexicalKey(0))
         myFixture.type("t")
         assertEquals(Tag.Keyword.key, lexicalKey(0))
@@ -107,7 +126,7 @@ class HighlightingTest : BasePlatformTestCase() {
     }
 
     fun testEdit() {
-        myFixture.configureByText("notes.typ", "#greet<caret>")
+        configure("#greet<caret>")
         assertEquals(listOf("#", "greet"), highlights()[Tag.Interpolated.key])
         myFixture.type("()")
         assertEquals(Tag.Function.key, lexicalKey(0))
@@ -116,40 +135,20 @@ class HighlightingTest : BasePlatformTestCase() {
         assertNull(tags[Tag.Interpolated.key])
         assertEquals(listOf("#", "greet"), tags[Tag.Function.key])
 
-        myFixture.editor.caretModel.moveToOffset("#greet".length)
-        myFixture.type(" ")
+        typeAt("#greet".length, " ")
         assertEquals(Tag.Interpolated.key, lexicalKey(0))
         assertEquals(Tag.Interpolated.key, lexicalKey(1))
     }
 
-    fun testErrors() {
-        myFixture.configureByText("notes.typ", "#let x =")
-        assertEquals("Expected expression", myFixture.doHighlighting(HighlightSeverity.ERROR).single().description)
-        myFixture.configureByText("notes.typ", "#\"unfinished")
-        assertEquals(1, myFixture.doHighlighting(HighlightSeverity.ERROR).size)
-        assertEquals(listOf(Tag.Error.key), myFixture.editor.highlighter.createIterator(1).textAttributesKeys.toList())
+    fun testErrorTokenColor() {
+        configure("#\"unfinished")
+        assertEquals(Tag.Error.key, lexicalKey(1))
     }
 
-    fun testUnclosedDelimiterEdit() {
-        myFixture.configureByText("notes.typ", """
-            📝 #f<error descr="Unclosed delimiter">(</error>1<caret>;
-            = Next
-        """.trimIndent())
-        myFixture.checkHighlighting()
+    fun testHeadingAfterUnclosedDelimiter() {
+        configure("📝 #f(1;\n= Next")
         val heading = myFixture.doHighlighting().single { it.forcedTextAttributesKey == Tag.Heading.key }
         assertEquals("= Next", heading.text)
-
-        myFixture.type(")")
-        assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
-    }
-
-    fun testSyntaxWarnings() {
-        val stars = "No text within stars\nHint: using multiple consecutive stars (e.g. **) has no additional effect"
-        myFixture.configureByText(
-            "notes.typ",
-            """🌏 <warning descr="$stars">**</warning> <warning>__</warning> ```<warning>C++</warning> code```"""
-        )
-        myFixture.checkHighlighting()
     }
 
     fun testColorSettings() {

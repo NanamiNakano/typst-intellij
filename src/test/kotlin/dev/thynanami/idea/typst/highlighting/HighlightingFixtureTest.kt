@@ -2,19 +2,16 @@ package dev.thynanami.idea.typst.highlighting
 
 import com.intellij.psi.PsiFile
 import com.intellij.psi.SyntaxTraverser
-import com.intellij.psi.util.PsiTreeUtil
-import com.intellij.testFramework.ParsingTestCase
+import dev.thynanami.idea.typst.ParsingTestCase
 import dev.thynanami.idea.typst.Suite
-import dev.thynanami.idea.typst.psi.parser.TypstParserDefinition
+import dev.thynanami.idea.typst.psi.diagnosis
 
-class HighlightingFixtureTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
-    override fun getTestDataPath() = Suite.path
-
+class HighlightingFixtureTest : ParsingTestCase() {
     private val lexer = TypstSyntaxHighlighter().highlightingLexer
 
     fun testHighlights() = Suite.compare("typst-highlights") { name, source ->
-        val psi = parseFile(name, source)
-        if (PsiTreeUtil.hasErrorElements(psi)) " Skip" else highlights(psi)
+        val psi = parse(name, source)
+        if (psi.diagnosis.errors) " Skip" else highlights(psi)
     }
 
     private fun highlights(psi: PsiFile) = buildString {

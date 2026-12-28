@@ -1,13 +1,9 @@
 package dev.thynanami.idea.typst.psi
 
-import com.intellij.testFramework.ParsingTestCase
-import dev.thynanami.idea.typst.Suite
-import dev.thynanami.idea.typst.psi.parser.TypstParserDefinition
+import dev.thynanami.idea.typst.ParsingTestCase
 
 // Before/after pairs from typst-syntax 0.15.1, src/reparser.rs.
-class ReparseTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
-    override fun getTestDataPath() = Suite.path
-
+class ReparseTest : ParsingTestCase() {
     fun testBasic() {
         doReparseTest("some content", "do it")
         doReparseTest("some content", "")
@@ -74,7 +70,7 @@ class ReparseTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
 
     private fun checkUnclosedString(before: String, after: String) {
         val start = before.indexOf('"')
-        val token = parseFile("unclosed", before).findElementAt(start)!!
+        val token = parse("unclosed", before).findElementAt(start)!!
         assertEquals(before, SyntaxKind.ERROR, token.node.elementType)
         assertEquals(before.substring(start), token.text)
         doReparseTest(before, after)
