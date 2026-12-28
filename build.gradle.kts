@@ -1,3 +1,4 @@
+import dev.thynanami.gradle.cargo.GenerateTypstFixturesTask
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 
 plugins {
@@ -35,22 +36,11 @@ val typstSuite = vendor.git("typst") {
     include("LICENSE")
 }
 
-val generateTypstFixtures = tasks.register<Exec>("generateTypstFixtures") {
-    val suites = files(typstSuite, "src/test/fixtures")
-    val output = layout.buildDirectory.dir("generated/typst-fixtures").get().asFile
-
-    inputs.files("Cargo.toml", "Cargo.lock", "crates/typst-fixtures/Cargo.toml")
-    inputs.dir("crates/typst-fixtures/src")
-    inputs.files(suites)
-    outputs.dir(output)
-
-    doFirst {
-        check(output.deleteRecursively())
-        commandLine("cargo", "run", "--locked", "-p", "typst-fixtures", "--")
-        args("--suite")
-        args(suites)
-        args("--output", output)
-    }
+val generateTypstFixtures = tasks.register<GenerateTypstFixturesTask>("generateTypstFixtures") {
+    cargoFiles.from("Cargo.toml", "Cargo.lock", "crates/typst-fixtures/Cargo.toml")
+    sourceDirectory.set(layout.projectDirectory.dir("crates/typst-fixtures/src"))
+    suites.from(typstSuite, "src/test/fixtures")
+    outputDirectory.set(layout.buildDirectory.dir("generated/typst-fixtures"))
 }
 
 tasks {
