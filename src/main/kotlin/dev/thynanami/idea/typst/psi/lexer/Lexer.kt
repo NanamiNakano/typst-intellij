@@ -231,8 +231,8 @@ internal class SyntaxLexer : LexerBase() {
 
     private fun code(c: Char): IElementType = when (c) {
         '<' if isIdentifierContinue(peek()) -> label()
-        in '0'..'9' -> number(c)
-        '.' if cursor < end && buffer[cursor] in '0'..'9' -> number(c)
+        in '0'..'9' -> number()
+        '.' if cursor < end && buffer[cursor] in '0'..'9' -> number()
         '"' -> string()
         '=' if eatIf('=') -> Kind.EQ_EQ
         '!' if eatIf('=') -> Kind.EXCL_EQ
@@ -306,55 +306,19 @@ internal class SyntaxLexer : LexerBase() {
         }
     }
 
-    private fun number(first: Char): IElementType {
-        val base = when (first) {
-            '0' if eatIf('b') -> 2
-            '0' if eatIf('o') -> 8
-            '0' if eatIf('x') -> 16
-            else -> 10
-        }
-        if (base == 16) {
-            while (cursor < end && buffer[cursor].isAsciiAlphanumeric()) cursor++
-        } else {
-            while (cursor < end && buffer[cursor] in '0'..'9') cursor++
-        }
-
-        var float = first == '.'
-        var valid = true
-        if (base == 10) {
-            if (!float && cursor < end && buffer[cursor] == '.' &&
-                !buffer.startsWith("..", cursor) && !isIdentifierStart(peek(cursor + 1))
-            ) {
-                cursor++
-                float = true
-                while (cursor < end && buffer[cursor] in '0'..'9') cursor++
+    private fun number(): IElementType = buffer.scanNumber(start, end) { base, float, valid, suffix, next ->
+        cursor = next
+        when {
+            !valid -> Kind.ERROR
+            cursor != suffix -> if (base == 10 && buffer.isNumberSuffix(suffix, next)) Kind.NUMERIC else Kind.ERROR
+            float -> Kind.FLOAT
+            base == 10 && cursor - start < 19 -> Kind.INT
+            else -> try {
+                java.lang.Long.parseLong(buffer, if (base == 10) start else start + 2, cursor, base)
+                Kind.INT
+            } catch (_: NumberFormatException) {
+                if (base == 10) Kind.FLOAT else Kind.ERROR
             }
-            if (!buffer.startsWith("em", cursor) && (eatIf('e') || eatIf('E'))) {
-                float = true
-                if (!eatIf('+')) eatIf('-')
-                val digits = cursor
-                while (cursor < end && buffer[cursor] in '0'..'9') cursor++
-                valid = cursor > digits
-            }
-        }
-
-        val suffix = cursor
-        while (cursor < end && (buffer[cursor].isAsciiAlphanumeric() || buffer[cursor] == '%')) cursor++
-        if (!valid) return Kind.ERROR
-        if (cursor != suffix) {
-            if (base != 10 || cursor - suffix > 3) return Kind.ERROR
-            return when (buffer.subSequence(suffix, cursor).toString()) {
-                "pt", "mm", "cm", "in", "deg", "rad", "em", "fr", "%" -> Kind.NUMERIC
-                else -> Kind.ERROR
-            }
-        }
-        if (float) return Kind.FLOAT
-        if (base == 10 && cursor - start < 19) return Kind.INT
-        return try {
-            java.lang.Long.parseLong(buffer, if (base == 10) start else start + 2, cursor, base)
-            Kind.INT
-        } catch (_: NumberFormatException) {
-            if (base == 10) Kind.FLOAT else Kind.ERROR
         }
     }
 
@@ -429,4 +393,4 @@ private val MATH_SHORTHANDS = listOf(
 private const val MATH_OPEN = "[{⌈⌊⌜⌞⎰❲⟅⟦⟨⟪⟬⟮⦃⦅⦇⦉⦋⦍⦏⦑⦓⦕⦗⧘⧚⧼"
 private const val MATH_CLOSE = "]}⌉⌋⌝⌟⎱❳⟆⟧⟩⟫⟭⟯⦄⦆⦈⦊⦌⦎⦐⦒⦔⦖⦘⧙⧛⧽"
 
-private fun Char.isAsciiAlphanumeric() = this in '0'..'9' || this in 'A'..'Z' || this in 'a'..'z'
+internal fun Char.isAsciiAlphanumeric() = this in '0'..'9' || this in 'A'..'Z' || this in 'a'..'z'

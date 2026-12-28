@@ -4,9 +4,12 @@ import com.intellij.lang.ASTNode
 import com.intellij.lang.LightPsiParser
 import com.intellij.lang.PsiBuilder
 import com.intellij.lang.PsiParser
+import com.intellij.lang.WhitespacesAndCommentsBinder
+import com.intellij.lang.WhitespacesBinders
 import com.intellij.lang.impl.PsiBuilderAdapter
 import com.intellij.lang.parser.GeneratedParserUtilBase.consumeTokenFast
 import com.intellij.lang.parser.GeneratedParserUtilBase.nextTokenIsFast
+import com.intellij.psi.TokenType
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.AtNewline
@@ -15,6 +18,8 @@ import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.hasNewlines
 import dev.thynanami.idea.typst.psi.isIndented
+import dev.thynanami.idea.typst.psi.lexer.lexicalError
+import dev.thynanami.idea.typst.psi.renderDiagnostic
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal object SyntaxParser : PsiParser, LightPsiParser {
@@ -111,20 +116,113 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
 
     fun expect(kind: IElementType): Boolean {
         if (eatIf(kind)) return true
-        if (kind == Kind.IDENT && at(KEYWORD)) unexpected("Expected identifier")
-        else expected(kind.toString())
+        if (kind == Kind.IDENT && at(KEYWORD)) {
+            trimErrors()
+            expectedKeyword("identifier")
+        } else expected(kind.description())
         return false
     }
 
-    fun expected(thing: String) {
-        if (at(Kind.ERROR)) unexpected("Expected $thing") else error("Expected $thing")
+    // Keep both boundaries so a missing close can mark just the opener, even
+    // after parsing an arbitrary number of children and intervening comments.
+    fun openDelimiter(): Delimiter {
+        val start = mark()
+        advanceLexer()
+        return Delimiter(start, mark())
     }
 
-    fun unexpected(message: String = "Unexpected ${delegate.tokenType ?: "end of input"}") {
-        if (delegate.eof()) return error(message)
+    fun closeDelimiter(open: Delimiter, kind: IElementType): Boolean {
+        val closed = (kind != Kind.RIGHT_BRACE || tokenText == "}") && eatIf(kind)
+        if (closed) open.start.drop() else open.start.reportBefore(open.end, "unclosed delimiter")
+        open.end.drop()
+        return closed
+    }
+
+    fun PsiBuilder.Marker.report(message: String, vararg hints: String) {
+        error(renderDiagnostic(message, hints.asList()))
+    }
+
+    fun PsiBuilder.Marker.reportBefore(before: PsiBuilder.Marker, message: String, vararg hints: String) {
+        errorBefore(renderDiagnostic(message, hints.asList()), before)
+    }
+
+    // Look through skipped trivia, but never through an enclosing production.
+    // PsiBuilder rolls these markers back along with speculative group parses.
+    private fun trailingError(): PsiBuilder.Marker? {
+        val last = latestDoneMarker as? PsiBuilder.Marker ?: return null
+        if (last.tokenType != TokenType.ERROR_ELEMENT) return null
+        for (i in last.endIndex - rawTokenIndex() until 0) {
+            if (!TRIVIA.contains(rawLookup(i))) return null
+        }
+        return last
+    }
+
+    fun afterMissingToken(): Boolean {
+        val last = trailingError() ?: return false
+        return last.startIndex == last.endIndex
+    }
+
+    private fun trimErrors() {
+        while (true) {
+            val last = trailingError() ?: return
+            if (last.startIndex != last.endIndex) return
+            last.drop()
+        }
+    }
+
+    fun expectedKeyword(thing: String) {
+        val message = "expected $thing, found ${tokenType!!.description()}"
+        val hint = keywordHint(tokenText!!)
+        val keyword = mark()
+        advanceLexer()
+        keyword.report(message, hint)
+    }
+
+    // A markup body owns its trailing trivia, even when an unclosed block
+    // is later replaced by an error (e.g. an invalid binding pattern).
+    private var flushedAt = -1
+    val triviaFlushed get() = flushedAt == rawTokenIndex()
+
+    fun flushTrivia() {
+        flushedAt = rawTokenIndex()
+    }
+
+    fun expected(thing: String, operand: PsiBuilder.Marker? = null) {
+        if (at(Kind.ERROR)) return unexpected()
+        if (trailingError() != null) return
+        if (operand != null && !adjacent()) {
+            // Inserting a missing left operand before trivia shifts the expression
+            // start to the last trivia token if a binary operator follows.
+            operand.precede().reportBefore(operand, "expected $thing")
+            operand.setCustomEdgeTokenBinders(MissingOperand, null)
+        } else {
+            mark().report("expected $thing")
+        }
+    }
+
+    // Recovery can consume a lexer error or suppress a second error. Attach
+    // suggestions to whichever diagnostic actually survived.
+    fun hint(vararg hints: String) {
+        val previous = trailingError() ?: return
+        val description = previous.errorMessage ?: return
+        val replacement = previous.precede()
+        previous.drop()
+        replacement.report(description, *hints)
+    }
+
+    fun unexpected(vararg hints: String) {
+        trimErrors()
+        val kind = delegate.tokenType
+        val diagnostic = if (kind == Kind.ERROR) lexicalError(originalText, currentOffset, rawTokenTypeStart(1))
+        else renderDiagnostic("unexpected ${kind?.description() ?: "end of tokens"}", hints.asList())
         val marker = mark()
-        if (delegate.tokenType == Kind.RAW_DELIM) raw() else advanceLexer()
-        marker.error(message)
+        if (kind == Kind.RAW_DELIM) rawTokens() else if (kind != null) advanceLexer()
+        marker.error(diagnostic)
+        if (kind == null) {
+            // An atomic expression (e.g. #context) consumes the end token.
+            marker.setCustomEdgeTokenBinders(WhitespacesBinders.DEFAULT_LEFT_BINDER, null)
+            flushTrivia()
+        }
     }
 
     inline fun nested(body: () -> Unit) {
@@ -138,19 +236,32 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
     }
 
     fun depthError(stop: TokenSet? = null) {
-        if (eof()) return error("Maximum parsing depth exceeded")
         val marker = mark()
         var balance = 0
-        do {
-            when (tokenType) {
-                Kind.LEFT_BRACKET, Kind.LEFT_BRACE, Kind.LEFT_PAREN -> balance++
-                Kind.RIGHT_BRACKET, Kind.RIGHT_BRACE, Kind.RIGHT_PAREN -> if (balance > 0) balance--
+        withNewlineMode(AtNewline.Continue) {
+            while (!eof()) {
+                when (tokenType) {
+                    Kind.LEFT_BRACKET, Kind.LEFT_BRACE, Kind.LEFT_PAREN -> balance++
+                    Kind.RIGHT_BRACKET, Kind.RIGHT_BRACE, Kind.RIGHT_PAREN -> if (balance > 0) balance--
+                }
+                if (at(Kind.RAW_DELIM)) rawTokens() else advanceLexer()
+                if (balance == 0 && (stop == null || at(stop))) break
             }
-            advanceLexer()
-        } while (!eof() && (balance > 0 || stop != null && !at(stop)))
-        marker.error("Maximum parsing depth exceeded")
+        }
+        marker.report("maximum parsing depth exceeded")
     }
 }
+
+private object MissingOperand : WhitespacesAndCommentsBinder {
+    override fun isRecursive() = true
+    override fun getEdgePosition(
+        tokens: List<IElementType>,
+        atStreamEdge: Boolean,
+        getter: WhitespacesAndCommentsBinder.TokenTextGetter,
+    ) = (tokens.size - 1).coerceAtLeast(0)
+}
+
+internal class Delimiter(val start: PsiBuilder.Marker, val end: PsiBuilder.Marker)
 
 internal fun PsiBuilder.Marker.wrap(kind: IElementType): PsiBuilder.Marker {
     done(kind)

@@ -93,8 +93,22 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             replaceCachedType(cacheSize - 1, PUNCTUATION)
         }
         if (mode == null) input.advance() else switch(mode, end)
+        commit()
+    }
+
+    private fun commit() {
         committed = cacheSize
-        lastEnd = end
+        lastEnd = input.tokenStart
+        newline = false
+        paragraphBreak = false
+    }
+
+    // Pending whitespace and comments belong to the enclosing mode. Edits
+    // beyond them can still change where the inner expression ends.
+    private fun leaveMode(outer: Int) {
+        restartAfter = maxOf(restartAfter, input.tokenStart)
+        resetCacheSize(committed)
+        switch(outer, lastEnd)
         newline = false
         paragraphBreak = false
     }
@@ -180,7 +194,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             val kind = input.tokenType
             if (TRIVIA.contains(kind)) {
                 afterIdentifier = false
-                take()
+                skipTrivia()
                 continue
             }
             if (atArgumentStart) {
@@ -223,13 +237,18 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                         position = text.mathIdentifierEnd(position + 1, bufferEnd)
                         addToken(position, Kind.MATH_IDENT)
                     }
-                    if (position != lastEnd) switch(MATH, position)
+                    if (position != lastEnd) {
+                        switch(MATH, position)
+                        commit()
+                    }
                 }
                 else -> take()
             }
             afterIdentifier = kind == Kind.MATH_IDENT
             needsOperand = kind == Kind.ROOT || kind == Kind.SLASH || kind == Kind.HAT || kind == Kind.UNDERSCORE
         }
+        // An unclosed equation leaves its trailing trivia outside the equation.
+        leaveMode(outer)
     }
 
     private fun mathArgumentPrefix(): Boolean {
@@ -251,6 +270,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             addToken(end, Kind.COLON)
             switch(MATH, end)
         }
+        commit()
         return true
     }
 
@@ -268,16 +288,11 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 Kind.ERROR -> if (statement) take()
             }
         }
-        // Editing beyond trailing trivia can pull it back into code.
-        restartAfter = maxOf(restartAfter, input.tokenStart)
-        resetCacheSize(committed)
+        leaveMode(outer)
         if (highlighting && HASH_TARGETS.contains(head) && cacheSize > hash + 1) {
             if (getCachedType(hash + 1) == Kind.IDENT) replaceCachedType(hash + 1, INTERPOLATED)
             replaceCachedType(hash, getCachedType(hash + 1))
         }
-        switch(outer, lastEnd)
-        newline = false
-        paragraphBreak = false
     }
 
     private val adjacent get() = input.tokenStart == lastEnd
@@ -306,9 +321,10 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         return true
     }
 
-    private fun expect(kind: IElementType) {
+    private fun expect(kind: IElementType): Boolean {
         val actual = code()
         if (actual == kind || actual == Kind.ERROR || kind == Kind.IDENT && KEYWORD.contains(actual)) take()
+        return actual == kind
     }
 
     private fun group() {
@@ -379,7 +395,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 when (val binaryOperator = code()) {
                     Kind.NOT -> {
                         take()
-                        if (!accept(Kind.IN)) break
+                        if (!expect(Kind.IN)) break
                     }
                     else -> if (BINARY_OPERATOR.contains(binaryOperator)) take() else break
                 }
@@ -393,15 +409,20 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             Kind.DOLLAR -> equation(CODE)
             Kind.CONTEXT -> {
                 take()
-                // An atomic expression consumes the unexpected token even at a line break.
-                if (atomic && code() == null && input.tokenType != null) take() else expression(atomic)
+                // An atomic expression consumes the unexpected token even at
+                // a line break. At EOF this commits any preceding code trivia.
+                if (atomic && code() == null) {
+                    if (input.tokenType == null) commit() else take()
+                } else expression(atomic)
             }
             Kind.LET -> {
                 take()
-                if (accept(Kind.IDENT)) {
-                    if (code() == Kind.LEFT_PAREN && adjacent) group()
-                } else pattern()
-                if (accept(Kind.EQ)) expression()
+                val named = accept(Kind.IDENT)
+                val closure = named && code() == Kind.LEFT_PAREN && adjacent
+                if (closure) group() else if (!named) pattern()
+                // Mandatory '=' consumes an erroneous token before leaving code mode.
+                val assigned = if (closure || !named) expect(Kind.EQ) else accept(Kind.EQ)
+                if (assigned) expression()
             }
             Kind.SET -> {
                 take()

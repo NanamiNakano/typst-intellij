@@ -11,6 +11,9 @@ import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 class TypstAnnotator : Annotator, DumbAware {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
+        syntaxWarning(element.node)?.let { warning ->
+            holder.newAnnotation(HighlightSeverity.WARNING, warning.description).range(warning.range).create()
+        }
         val tag = contextualTag(element) ?: return
         if (element.textLength == 0) return
         holder.newSilentAnnotation(HighlightSeverity.INFORMATION).textAttributes(tag.key).create()

@@ -130,6 +130,28 @@ class HighlightingTest : BasePlatformTestCase() {
         assertEquals(listOf(Tag.Error.key), myFixture.editor.highlighter.createIterator(1).textAttributesKeys.toList())
     }
 
+    fun testUnclosedDelimiterEdit() {
+        myFixture.configureByText("notes.typ", """
+            📝 #f<error descr="Unclosed delimiter">(</error>1<caret>;
+            = Next
+        """.trimIndent())
+        myFixture.checkHighlighting()
+        val heading = myFixture.doHighlighting().single { it.forcedTextAttributesKey == Tag.Heading.key }
+        assertEquals("= Next", heading.text)
+
+        myFixture.type(")")
+        assertEmpty(myFixture.doHighlighting(HighlightSeverity.ERROR))
+    }
+
+    fun testSyntaxWarnings() {
+        val stars = "No text within stars\nHint: using multiple consecutive stars (e.g. **) has no additional effect"
+        myFixture.configureByText(
+            "notes.typ",
+            """🌏 <warning descr="$stars">**</warning> <warning>__</warning> ```<warning>C++</warning> code```"""
+        )
+        myFixture.checkHighlighting()
+    }
+
     fun testColorSettings() {
         val page = ColorSettingsPages.getInstance().registeredPages.filterIsInstance<TypstColorSettingsPage>().single()
         assertEquals(Tag.entries.map { it.key }, page.attributeDescriptors.map { it.key })

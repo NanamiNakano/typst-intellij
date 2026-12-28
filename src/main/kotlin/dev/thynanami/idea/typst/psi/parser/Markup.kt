@@ -16,6 +16,7 @@ internal fun Parser.markup(
     val start = currentOffset
     val markup = mark()
     markupExpressions(atStart, stop, topLevel)
+    if (wrapTrivia) flushTrivia()
     markup.done(Kind.MARKUP)
     // Empty list items and headings retain the space after their marker.
     if (wrapTrivia || start == currentOffset) {
@@ -39,7 +40,7 @@ private fun Parser.markupExpressions(atStart: Boolean, stop: IElementType?, topL
                     nesting++
                     convertAndEat(Kind.TEXT)
                 }
-                Kind.RIGHT_BRACKET -> if (nesting == 0) unexpected() else {
+                Kind.RIGHT_BRACKET -> if (nesting == 0) unexpected("try using a backslash escape: \\]") else {
                     nesting--
                     convertAndEat(Kind.TEXT)
                 }
@@ -63,10 +64,10 @@ private fun Parser.markupExpressions(atStart: Boolean, stop: IElementType?, topL
 
 private fun Parser.emphasis(delimiter: IElementType, kind: IElementType) {
     val emphasis = mark()
-    advanceLexer()
+    val open = openDelimiter()
     withNewlineMode(AtNewline.StopAtParagraphBreak) {
         markup(atStart = false, stop = delimiter, wrapTrivia = true)
-        expect(delimiter)
+        closeDelimiter(open, delimiter)
     }
     emphasis.done(kind)
 }
@@ -105,19 +106,24 @@ private fun Parser.reference() {
 
 internal fun Parser.contentBlock() {
     val block = mark()
-    advanceLexer()
+    val open = openDelimiter()
     withNewlineMode(AtNewline.Continue) {
         markup(atStart = true, wrapTrivia = true)
-        expect(Kind.RIGHT_BRACKET)
+        closeDelimiter(open, Kind.RIGHT_BRACKET)
     }
     block.done(Kind.CONTENT_BLOCK)
 }
 
 internal fun Parser.raw() {
     val raw = mark()
+    rawTokens()
+    raw.done(Kind.RAW)
+}
+
+// A rejected raw block is one error, without a nested PsiRaw or its warnings.
+internal fun Parser.rawTokens() {
     advanceLexer()
     eatIf(Kind.RAW_LANG)
     while (at(Kind.RAW_TRIMMED) || at(Kind.TEXT)) advanceLexer()
     expect(Kind.RAW_DELIM)
-    raw.done(Kind.RAW)
 }

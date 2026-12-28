@@ -1,6 +1,7 @@
 package dev.thynanami.idea.typst.psi.parser
 
 import com.intellij.lang.PsiBuilder
+import com.intellij.lang.WhitespacesBinders
 import com.intellij.psi.tree.IElementType
 import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.CODE_END
@@ -27,7 +28,15 @@ private fun Parser.codeExpressions() {
                 return@withNewlineMode
             }
             codeExpression()
-            if (!eof() && !at(CODE_END) && !eatIf(Kind.SEMICOLON)) expected("semicolon or line break")
+            if (!eof() && !at(CODE_END) && !eatIf(Kind.SEMICOLON)) {
+                expected("semicolon or line break")
+                if (at(Kind.LABEL)) {
+                    hint(
+                        "labels can only be applied in markup mode",
+                        "try wrapping your code in a markup block (`[ ]`)",
+                    )
+                }
+            }
         }
     }
 }
@@ -73,13 +82,15 @@ private fun Parser.atStatementEnd(): Boolean {
 
 internal fun Parser.codeExpression(atomic: Boolean = false, minimumPrecedence: Int = 0): Unit = nested {
     var expression = mark()
-    val unaryOperator = if (atomic) null else UNARY_OPERATORS[tokenType]
-    if (unaryOperator != null) {
+    val unaryOperator = UNARY_OPERATORS[tokenType]
+    if (unaryOperator != null && atomic) {
+        unexpected("to use a unary operator here, wrap the entire expression in parentheses")
+    } else if (unaryOperator != null) {
         advanceLexer()
         codeExpression(minimumPrecedence = unaryOperator.precedence)
         expression = expression.wrap(Kind.UNARY)
     } else {
-        codePrimary(atomic)
+        codePrimary(atomic, expression)
     }
 
     while (true) {
@@ -101,7 +112,7 @@ internal fun Parser.codeExpression(atomic: Boolean = false, minimumPrecedence: I
         if (precedence < minimumPrecedence) break
         advanceLexer()
         if (binaryOperator == BinaryOperator.NotIn && !eatIf(Kind.IN)) {
-            expected("keyword 'in'")
+            expected("keyword `in`")
             break
         }
         val rightOperandPrecedence = if (binaryOperator.rightAssociative) precedence else precedence + 1
@@ -111,7 +122,7 @@ internal fun Parser.codeExpression(atomic: Boolean = false, minimumPrecedence: I
     expression.drop()
 }
 
-private fun Parser.codePrimary(atomic: Boolean) {
+private fun Parser.codePrimary(atomic: Boolean, expression: PsiBuilder.Marker) {
     when (tokenType) {
         Kind.IDENT, Kind.UNDERSCORE -> {
             val discard = at(Kind.UNDERSCORE)
@@ -132,7 +143,7 @@ private fun Parser.codePrimary(atomic: Boolean) {
                     codeExpression()
                     start.done(Kind.DESTRUCT_ASSIGNMENT)
                 }
-                discard -> start.error("Expected expression")
+                discard -> start.report("expected expression, found underscore")
                 else -> start.drop()
             }
         }
@@ -159,7 +170,7 @@ private fun Parser.codePrimary(atomic: Boolean) {
         else -> when {
             at(LITERAL) -> advanceLexer()
             atomic -> unexpected()
-            else -> expected("expression")
+            else -> expected("expression", operand = expression)
         }
     }
 }
@@ -175,11 +186,11 @@ private fun Parser.block() {
 private fun Parser.codeBlock() {
     val block = mark()
     withNewlineMode(AtNewline.Continue) {
-        advanceLexer()
+        val open = openDelimiter()
         val code = mark()
         codeExpressions()
         code.done(Kind.CODE)
-        if (at(Kind.RIGHT_BRACE) && tokenText == "}") advanceLexer() else expected("}")
+        closeDelimiter(open, Kind.RIGHT_BRACE)
     }
     block.done(Kind.CODE_BLOCK)
 }
@@ -214,8 +225,17 @@ private fun Parser.setRule() = keyword(Kind.SET_RULE) {
 }
 
 private fun Parser.showRule() = keyword(Kind.SHOW_RULE) {
+    // If the colon is missing, suggest inserting it directly after show.
+    val selector = mark()
     if (!at(Kind.COLON)) codeExpression()
-    if (expect(Kind.COLON)) codeExpression()
+    if (eatIf(Kind.COLON)) {
+        codeExpression()
+    } else {
+        val missing = selector.precede()
+        missing.reportBefore(selector, "expected colon")
+        missing.setCustomEdgeTokenBinders(WhitespacesBinders.GREEDY_LEFT_BINDER, null)
+    }
+    selector.drop()
 }
 
 private fun Parser.conditional() {
@@ -235,10 +255,13 @@ private fun Parser.conditional() {
 }
 
 private fun Parser.forLoop() = keyword(Kind.FOR_LOOP) {
-    pattern()
+    val seen = HashSet<String>()
+    pattern(seen = seen)
     if (at(Kind.COMMA)) {
-        unexpected("Destructuring patterns must be wrapped in parentheses")
-        if (at(PATTERN)) pattern()
+        val comma = mark()
+        advanceLexer()
+        comma.report("unexpected comma", "destructuring patterns must be wrapped in parentheses")
+        if (at(PATTERN)) pattern(seen = seen)
     }
     expect(Kind.IN)
     codeExpression()
@@ -251,9 +274,9 @@ private fun Parser.moduleImport() = keyword(Kind.MODULE_IMPORT) {
     if (eatIf(Kind.COLON)) {
         if (at(Kind.LEFT_PAREN)) {
             withNewlineMode(AtNewline.Continue) {
-                advanceLexer()
+                val open = openDelimiter()
                 importItems()
-                expect(Kind.RIGHT_PAREN)
+                closeDelimiter(open, Kind.RIGHT_PAREN)
             }
         } else if (!eatIf(Kind.STAR)) {
             importItems()
@@ -262,17 +285,19 @@ private fun Parser.moduleImport() = keyword(Kind.MODULE_IMPORT) {
 }
 
 private fun Parser.importItems() {
-    // An empty marker would attach the trivia after ':' to the import.
-    if (tokenType.isTerminator()) return
     val items = mark()
     while (!tokenType.isTerminator()) {
+        // A stray token in place of the separator belongs between paths.
+        val stray = !at(Kind.IDENT) && afterMissingToken()
+        if (stray) unexpected()
         val path = mark()
-        if (!eatIf(Kind.IDENT)) unexpected()
+        if (!stray && !eatIf(Kind.IDENT)) unexpected()
         while (eatIf(Kind.DOT)) expect(Kind.IDENT)
         path.done(Kind.IMPORT_ITEM_PATH)
 
         if (at(Kind.AS)) {
             val renamed = path.precede()
+            if (stray) renamed.setCustomEdgeTokenBinders(WhitespacesBinders.GREEDY_LEFT_BINDER, null)
             advanceLexer()
             expect(Kind.IDENT)
             renamed.done(Kind.RENAMED_IMPORT_ITEM)

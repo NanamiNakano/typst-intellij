@@ -36,24 +36,25 @@ val typstSuite = vendor.git("typst") {
 }
 
 val generateTypstFixtures = tasks.register<Exec>("generateTypstFixtures") {
-    description = "Generate parser and highlighting fixtures with typst-syntax"
-    val suite = typstSuite.asFile
+    val suites = files(typstSuite, "src/test/fixtures")
     val output = layout.buildDirectory.dir("generated/typst-fixtures").get().asFile
 
     inputs.files("Cargo.toml", "Cargo.lock", "crates/typst-fixtures/Cargo.toml")
     inputs.dir("crates/typst-fixtures/src")
-    inputs.dir(suite).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(suites)
     outputs.dir(output)
 
     doFirst {
-        output.deleteRecursively()
-        commandLine("cargo", "run", "--locked", "-p", "typst-fixtures", "--", suite.get(), output)
+        check(output.deleteRecursively())
+        commandLine("cargo", "run", "--locked", "-p", "typst-fixtures", "--")
+        args("--suite")
+        args(suites)
+        args("--output", output)
     }
 }
 
 tasks {
     processTestResources {
-        into("typst") { from(typstSuite) }
         from(generateTypstFixtures)
     }
 

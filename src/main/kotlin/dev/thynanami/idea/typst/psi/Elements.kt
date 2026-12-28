@@ -15,7 +15,10 @@ class TypstFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Typs
     override fun getFileType() = TypstFileType
 }
 
-class SyntaxElementType(constantName: String) : IElementType(syntaxKindName(constantName), TypstLanguage)
+class SyntaxElementType(constantName: String) : IElementType(syntaxKindName(constantName), TypstLanguage) {
+    // Typst ends an empty group before the pending whitespace and comments.
+    override fun isLeftBound() = true
+}
 
 class SyntaxTokenType(debugName: String) : IElementType(debugName, TypstLanguage), ILeafElementType {
     override fun createLeafNode(leafText: CharSequence) = createTypstLeaf(leafText)

@@ -45,6 +45,15 @@ class TreeTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
         assertSame(plain.originalName, plain.boundIdentifier)
     }
 
+    fun testDepthRecovery() {
+        val count = MAX_DEPTH + 10
+        val source = "#{" + "(".repeat(count) + "1" + ")".repeat(count) + "}\n= Next"
+        val file = parseFile("nested", source) as TypstFile
+        val expressions = file.markup.expressions.toList()
+        assertTrue(expressions.first() is PsiCodeBlock)
+        assertEquals("= Next", expressions.last().text)
+    }
+
     fun testMissingOperands() {
         val code = expression("#{x +}") as PsiCodeBlock
         val binary = code.body.expressions.single() as PsiBinary

@@ -1,59 +1,82 @@
-use std::env;
-use std::fmt::Write;
+mod diagnostics;
+mod highlights;
+mod trees;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use typst_syntax::{LinkedNode, SyntaxNode, Tag, highlight, parse};
+use clap::Parser;
+use typst_syntax::Source;
 
-fn main() -> io::Result<()> {
-    let args: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
-    let [input, output] = args.as_slice() else {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidInput,
-            "usage: typst-fixtures <input-dir> <output-dir>",
-        ));
-    };
-    let highlights = output.join("typst-highlights");
-    generate(input, &output.join("typst-trees"), &highlights)?;
-    let mut tags = String::new();
-    for tag in Tag::LIST {
-        writeln!(tags, "{tag:?}").unwrap();
-    }
-    fs::write(highlights.join("tags.txt"), tags)
+#[derive(Parser)]
+struct Args {
+    #[arg(long = "suite", required = true, num_args = 1..)]
+    suites: Vec<PathBuf>,
+    #[arg(long)]
+    output: PathBuf,
 }
 
-fn generate(input: &Path, trees: &Path, highlights: &Path) -> io::Result<()> {
-    fs::create_dir_all(trees)?;
-    fs::create_dir_all(highlights)?;
+fn main() -> io::Result<()> {
+    let Args { suites, output } = Args::parse();
+    for suite in &suites {
+        let name = suite.file_name().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, suite.display().to_string())
+        })?;
+        generate(suite, &output, Path::new(name))?;
+    }
+    fs::write(output.join("typst-highlights/tags.txt"), highlights::tags())
+}
+
+fn generate(input: &Path, output: &Path, prefix: &Path) -> io::Result<()> {
     for entry in fs::read_dir(input)? {
         let entry = entry?;
-        let tree = trees.join(entry.file_name());
-        let tags = highlights.join(entry.file_name());
+        let path = prefix.join(entry.file_name());
         let kind = entry.file_type()?;
         if kind.is_dir() {
-            generate(&entry.path(), &tree, &tags)?;
-        } else if kind.is_file() && entry.path().extension().is_some_and(|ext| ext == "typ") {
+            generate(&entry.path(), output, &path)?;
+        } else if kind.is_file() && entry.file_name() == "LICENSE" {
+            let target = output.join("typst").join(&path);
+            fs::create_dir_all(target.parent().unwrap())?;
+            fs::copy(entry.path(), target)?;
+        } else if kind.is_file() && path.extension().is_some_and(|ext| ext == "typ") {
             let source = fs::read_to_string(entry.path())?;
-            let (structure, ranges) = expectations(&source)?;
-            fs::write(tree.with_extension("txt"), structure)?;
-            fs::write(tags.with_extension("txt"), ranges)?;
+            let cases = output.join("typst").join(path.with_extension(""));
+            fs::create_dir_all(&cases)?;
+            let fixtures = expectations(&source, &cases)?;
+            for (folder, contents) in [
+                ("typst-trees", fixtures.trees),
+                ("typst-highlights", fixtures.highlights),
+                ("typst-diagnostics", fixtures.diagnostics),
+            ] {
+                let target = output.join(folder).join(&path).with_extension("txt");
+                fs::create_dir_all(target.parent().unwrap())?;
+                fs::write(target, contents)?;
+            }
         }
     }
     Ok(())
 }
 
-fn expectations(source: &str) -> io::Result<(String, String)> {
-    let mut trees = String::new();
-    let mut ranges = String::new();
+#[derive(Default)]
+struct Fixtures {
+    trees: String,
+    highlights: String,
+    diagnostics: String,
+}
+
+fn expectations(source: &str, cases: &Path) -> io::Result<Fixtures> {
+    let mut fixtures = Fixtures::default();
     let mut lines = source.lines().peekable();
     while let Some(line) = lines.next() {
         let Some(header) = line.strip_prefix("--- ") else {
             continue;
         };
-        let name = header.split_whitespace().next().ok_or_else(|| {
-            io::Error::new(io::ErrorKind::InvalidData, "missing Typst test case name")
-        })?;
+        let name = header
+            .split_whitespace()
+            .next()
+            .filter(|name| !name.contains(['/', '\\', ':']))
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, line))?;
 
         // Strip upstream diagnostic annotations while preserving blank lines and comments.
         let mut body = String::new();
@@ -68,55 +91,12 @@ fn expectations(source: &str) -> io::Result<(String, String)> {
             }
         }
 
-        let parsed = parse(&body);
-        write!(trees, "{name} ").unwrap();
-        ranges.push_str(name);
-        if parsed.errors_and_warnings().0.is_empty() {
-            describe(&parsed, &mut trees);
-            highlights(&LinkedNode::new(&parsed), &mut ranges, &mut 0);
-        } else {
-            trees.push_str("Error");
-            ranges.push_str(" Skip");
-        }
-        trees.push('\n');
-        ranges.push('\n');
+        // Both parsers consume the same normalized source, including trailing trivia.
+        fs::write(cases.join(format!("{name}.typ")), &body)?;
+        let parsed = Source::detached(body);
+        trees::append(name, parsed.root(), &mut fixtures.trees);
+        highlights::append(name, parsed.root(), &mut fixtures.highlights);
+        diagnostics::append(name, &parsed, &mut fixtures.diagnostics);
     }
-    Ok((trees, ranges))
-}
-
-fn highlights(node: &LinkedNode, out: &mut String, offset: &mut usize) {
-    let start = *offset;
-    *offset += node.leaf_text().encode_utf16().count();
-    for child in node.children() {
-        highlights(&child, out, offset);
-    }
-    if start != *offset
-        && let Some(tag) = highlight(node)
-    {
-        write!(out, " {start}..{offset}={tag:?}").unwrap();
-    }
-}
-
-// Match IntelliJ's UTF-16 offsets and omission of zero-width nodes.
-fn describe(node: &SyntaxNode, out: &mut String) {
-    if node.is_empty() {
-        return;
-    }
-    write!(out, "{:?}", node.kind()).unwrap();
-    if node.children().len() == 0 {
-        write!(out, ":{}", node.leaf_text().encode_utf16().count()).unwrap();
-    } else {
-        out.push('(');
-        for (i, child) in node
-            .children()
-            .filter(|child| !child.is_empty())
-            .enumerate()
-        {
-            if i > 0 {
-                out.push(' ');
-            }
-            describe(child, out);
-        }
-        out.push(')');
-    }
+    Ok(fixtures)
 }

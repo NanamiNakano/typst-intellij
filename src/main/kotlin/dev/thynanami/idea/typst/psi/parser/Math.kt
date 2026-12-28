@@ -10,20 +10,21 @@ import dev.thynanami.idea.typst.psi.isMathAlphabetic
 import dev.thynanami.idea.typst.psi.isRustAlphabetic
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-private val EQUATION_END = TokenSet.create(Kind.DOLLAR)
-private val DELIMITED_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_BRACE, Kind.RIGHT_PAREN)
-private val ARGUMENTS_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_PAREN)
-private val ARGUMENT_END = TokenSet.create(Kind.DOLLAR, Kind.RIGHT_PAREN, Kind.COMMA, Kind.SEMICOLON)
+// Trailing trivia can be re-lexed as markup text after an unclosed equation.
+private val EQUATION_END = TokenSet.create(Kind.DOLLAR, Kind.TEXT)
+private val DELIMITED_END = TokenSet.create(Kind.DOLLAR, Kind.TEXT, Kind.RIGHT_BRACE, Kind.RIGHT_PAREN)
+private val ARGUMENTS_END = TokenSet.create(Kind.DOLLAR, Kind.TEXT, Kind.RIGHT_PAREN)
+private val ARGUMENT_END = TokenSet.create(Kind.DOLLAR, Kind.TEXT, Kind.RIGHT_PAREN, Kind.COMMA, Kind.SEMICOLON)
 private val SCRIPTS = TokenSet.create(Kind.HAT, Kind.UNDERSCORE)
 
 internal fun Parser.equation() {
     val equation = mark()
     withNewlineMode(AtNewline.Continue) {
-        advanceLexer()
+        val open = openDelimiter()
         val math = mark()
         mathExpressions(EQUATION_END)
         math.done(Kind.MATH)
-        expect(Kind.DOLLAR)
+        closeDelimiter(open, Kind.DOLLAR)
     }
     equation.done(Kind.EQUATION)
 }
@@ -83,7 +84,7 @@ private fun Parser.mathExpression(minimumPrecedence: Int = 0, stop: IElementType
                 mathExpression(ROOT_PRECEDENCE)
                 expression = expression.wrap(Kind.MATH_ROOT)
             }
-            else -> expected("expression")
+            else -> expected("expression", operand = expression)
         }
 
         if (continuable && FUNCTION_PRECEDENCE >= minimumPrecedence &&
@@ -185,13 +186,13 @@ private fun Parser.shouldDropParentheses(minimumPrecedence: Int, stop: IElementT
 
 private fun Parser.mathArguments() {
     val arguments = mark()
-    advanceLexer()
+    val open = openDelimiter()
     val seen = HashSet<String>()
     while (!eof() && !at(ARGUMENTS_END)) {
         mathArgument(seen)
         if (!eof() && !at(ARGUMENTS_END) && !eatIf(Kind.COMMA) && !eatIf(Kind.SEMICOLON)) expected("comma or semicolon")
     }
-    expect(Kind.RIGHT_PAREN)
+    closeDelimiter(open, Kind.RIGHT_PAREN)
     arguments.done(Kind.MATH_ARGS)
 }
 
@@ -200,8 +201,14 @@ private fun Parser.mathArgument(seen: MutableSet<String>) {
     val kind = when {
         eatIf(Kind.DOTS) -> Kind.SPREAD
         at(Kind.IDENT) || at(Kind.ERROR) && rawLookup(1) == Kind.COLON -> {
-            if (at(Kind.IDENT) && !seen.add(tokenText!!)) error("Duplicate argument")
-            expect(Kind.IDENT)
+            val name = tokenText!!
+            if (at(Kind.IDENT) && !seen.add(name)) {
+                val duplicate = mark()
+                advanceLexer()
+                duplicate.report("duplicate argument: $name")
+            } else {
+                expect(Kind.IDENT)
+            }
             expect(Kind.COLON)
             Kind.NAMED
         }

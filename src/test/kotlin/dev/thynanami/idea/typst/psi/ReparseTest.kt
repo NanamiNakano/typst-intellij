@@ -45,6 +45,15 @@ class ReparseTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
         doReparseTest("a#{b}c", "a{b}c")
     }
 
+    fun testErrorRecovery() {
+        doReparseTest("#let (a, a) = pair", "#let (a, b) = pair")
+        doReparseTest("#show heading", "#show: heading")
+        doReparseTest("#let x = (a: 1, a: 2)", "#let x = (a: 1, a: 2) => a")
+        doReparseTest("#[x *unfinished]\n= Title", "#[x *finished*]\n= Title")
+        doReparseTest("\$frac(a, b\$", "\$frac(a, b)\$")
+        doReparseTest("#let x = 1 + /* note */ * 2", "#let x = 1 + /* note */ 2")
+    }
+
     fun testBlock() {
         doReparseTest("Hello #{ x + 1 }!", "Hello #{ abc + 1 }!")
         doReparseTest("A#{}!", "A#{\"}!")
