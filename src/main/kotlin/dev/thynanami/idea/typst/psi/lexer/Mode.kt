@@ -9,6 +9,7 @@ import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
+import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
@@ -27,7 +28,6 @@ internal val FUNCTION = SyntaxTokenType("Function")
 internal val INTERPOLATED = SyntaxTokenType("Interpolated")
 internal val PUNCTUATION = SyntaxTokenType("Punctuation")
 
-private val CALL_OPENERS = TokenSet.create(Kind.LEFT_PAREN, Kind.LEFT_BRACKET)
 private val CODE_DELIMITERS = TokenSet.create(
     Kind.LEFT_PAREN, Kind.RIGHT_PAREN, Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET,
 )
@@ -36,10 +36,19 @@ private val HASH_TARGETS = TokenSet.andNot(
 )
 
 // DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
-class TypstLexer(highlighting: Boolean = false) : DelegateLexer(ModeLexer(SyntaxLexer(), highlighting))
+class TypstLexer(highlighting: Boolean = false) : DelegateLexer(ModeLexer(highlighting = highlighting))
 
 // IntelliJ tokenizes before parsing, so the lexer must find where embedded code and math end.
-private class ModeLexer(private val input: SyntaxLexer, private val highlighting: Boolean) : LookAheadLexer(input) {
+internal class ModeLexer(
+    private val initialMode: Int = MARKUP,
+    private val highlighting: Boolean = false,
+    private val input: SyntaxLexer = SyntaxLexer(),
+) : LookAheadLexer(input) {
+
+    var firstLookaheadEnd = 0
+        private set
+    var firstListMarker = -1
+        private set
 
     private var source: CharSequence = ""
     private var origin = 0
@@ -58,8 +67,10 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
     override fun start(buffer: CharSequence, startOffset: Int, endOffset: Int, initialState: Int) {
         depth = 0
         restartAfter = 0
+        firstListMarker = -1
         source = buffer
-        super.start(buffer, startOffset - initialState, endOffset, MARKUP)
+        super.start(buffer, startOffset - initialState, endOffset, initialMode)
+        firstLookaheadEnd = input.tokenStart
         while (tokenStart < startOffset && tokenType != null) advance()
     }
 
@@ -67,8 +78,11 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         if (input.tokenStart >= restartAfter) origin = input.tokenStart
         restartAfter = maxOf(restartAfter, input.lookaheadEnd)
         when (input.tokenType) {
-            Kind.HASH -> embedded(MARKUP)
-            Kind.DOLLAR -> equation(MARKUP)
+            Kind.LEFT_BRACE if input.state == CODE -> group()
+            Kind.LEFT_BRACKET if input.state == CODE -> content()
+            Kind.LEFT_PAREN if input.state == CODE -> arguments()
+            Kind.HASH -> embedded()
+            Kind.DOLLAR -> equation()
             else -> take()
         }
     }
@@ -123,7 +137,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         depth--
     }
 
-    private fun content(outer: Int = CODE) {
+    private fun content() {
+        val outer = input.state
         take(MARKUP)
         markup(atStart = true)
         if (input.tokenType == Kind.RIGHT_BRACKET) take(outer)
@@ -154,11 +169,11 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                     brackets--
                     take()
                 }
-                Kind.HASH -> embedded(MARKUP)
-                Kind.DOLLAR -> equation(MARKUP)
+                Kind.HASH -> embedded()
+                Kind.DOLLAR -> equation()
                 Kind.REF_MARKER -> {
                     take()
-                    if (input.tokenType == Kind.LEFT_BRACKET) content(MARKUP)
+                    if (input.tokenType == Kind.LEFT_BRACKET) content()
                 }
                 Kind.STAR, Kind.UNDERSCORE -> {
                     take()
@@ -173,6 +188,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                     val marker = input.tokenStart
                     take()
                     if (!lineStart) continue
+                    if (firstListMarker < 0) firstListMarker = marker
                     if (kind == Kind.TERM_MARKER) {
                         markup(false, AtNewline.Stop, Kind.COLON)
                         if (input.tokenType == Kind.COLON && (!newline || source.isIndented(input.tokenStart, marker))) take()
@@ -184,7 +200,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         }
     }
 
-    private fun equation(outer: Int) = scoped {
+    private fun equation() = scoped {
+        val outer = input.state
         take(MATH)
         val calls = ArrayDeque<Boolean>()
         var afterIdentifier = false
@@ -209,7 +226,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                     take(outer)
                     return@scoped
                 }
-                Kind.HASH -> embedded(MATH)
+                Kind.HASH -> embedded()
                 Kind.LEFT_BRACE, Kind.LEFT_PAREN -> {
                     atArgumentStart = afterIdentifier && kind == Kind.LEFT_PAREN
                     calls.addLast(atArgumentStart)
@@ -274,7 +291,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         return true
     }
 
-    private fun embedded(outer: Int) {
+    private fun embedded() {
+        val outer = input.state
         val hash = cacheSize
         take(CODE)
         val head = input.tokenType
@@ -342,7 +360,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 Kind.RIGHT_PAREN, Kind.RIGHT_BRACE -> if (closers.removeLast() == kind) take()
                 Kind.SEMICOLON -> if (closers.last() == Kind.RIGHT_PAREN) closers.removeLast() else take()
                 Kind.LEFT_BRACKET -> content()
-                Kind.DOLLAR -> equation(CODE)
+                Kind.DOLLAR -> equation()
                 Kind.IMPORT -> moduleImport(closers.last() == Kind.RIGHT_PAREN)
                 else -> take()
             }
@@ -354,6 +372,11 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             Kind.LEFT_BRACE, Kind.LEFT_BRACKET -> group()
             Kind.ERROR -> take()
         }
+    }
+
+    private fun arguments() {
+        if (input.tokenType == Kind.LEFT_PAREN) group()
+        while (input.tokenType == Kind.LEFT_BRACKET) content()
     }
 
     private fun pattern() {
@@ -380,7 +403,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 while (true) {
                     val next = code() ?: return@scoped
                     when {
-                        adjacent && CALL_OPENERS.contains(next) -> group()
+                        adjacent && CALL_OPENERS.contains(next) -> arguments()
                         next == Kind.DOT && (!atomic || adjacent && fieldFollows()) -> {
                             take()
                             expect(Kind.IDENT)
@@ -406,7 +429,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
     private fun primary(head: IElementType, atomic: Boolean) {
         when (head) {
             Kind.LEFT_PAREN, Kind.LEFT_BRACE, Kind.LEFT_BRACKET -> group()
-            Kind.DOLLAR -> equation(CODE)
+            Kind.DOLLAR -> equation()
             Kind.CONTEXT -> {
                 take()
                 // An atomic expression consumes the unexpected token even at
@@ -429,8 +452,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 expect(Kind.IDENT)
                 while (accept(Kind.DOT)) expect(Kind.IDENT)
                 accept(Kind.ERROR)
-                if (code() == Kind.LEFT_PAREN) group()
-                while (code() == Kind.LEFT_BRACKET && adjacent) content()
+                if (code() == Kind.LEFT_PAREN || adjacent && input.tokenType == Kind.LEFT_BRACKET) arguments()
                 if (accept(Kind.IF)) expression()
             }
             Kind.SHOW -> {

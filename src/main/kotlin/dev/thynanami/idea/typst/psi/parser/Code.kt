@@ -4,6 +4,7 @@ import com.intellij.lang.PsiBuilder
 import com.intellij.lang.WhitespacesBinders
 import com.intellij.psi.tree.IElementType
 import dev.thynanami.idea.typst.psi.AtNewline
+import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.CODE_END
 import dev.thynanami.idea.typst.psi.CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.LITERAL
@@ -94,7 +95,7 @@ internal fun Parser.codeExpression(atomic: Boolean = false, minimumPrecedence: I
     }
 
     while (true) {
-        if (directlyAt(Kind.LEFT_PAREN) || directlyAt(Kind.LEFT_BRACKET)) {
+        if (at(CALL_OPENERS) && adjacent()) {
             arguments()
             expression = expression.wrap(Kind.FUNC_CALL)
             continue
@@ -183,7 +184,7 @@ private fun Parser.block() {
     }
 }
 
-private fun Parser.codeBlock() {
+internal fun Parser.codeBlock() {
     val block = mark()
     withNewlineMode(AtNewline.Continue) {
         val open = openDelimiter()

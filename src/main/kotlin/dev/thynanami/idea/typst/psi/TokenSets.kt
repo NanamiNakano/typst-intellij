@@ -1,6 +1,8 @@
 package dev.thynanami.idea.typst.psi
 
 import com.intellij.psi.tree.TokenSet
+import dev.thynanami.idea.typst.psi.tree.BINARY_OPERATORS
+import dev.thynanami.idea.typst.psi.tree.UNARY_OPERATORS
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal val COMMENTS: TokenSet = TokenSet.create(Kind.LINE_COMMENT, Kind.BLOCK_COMMENT, Kind.SHEBANG)
@@ -36,11 +38,9 @@ internal val ATOMIC_CODE_EXPRESSION = TokenSet.orSet(
     ),
 )
 
-internal val UNARY_OPERATOR = TokenSet.create(Kind.PLUS, Kind.MINUS, Kind.NOT)
-internal val BINARY_OPERATOR = TokenSet.create(
-    Kind.PLUS, Kind.MINUS, Kind.STAR, Kind.SLASH, Kind.EQ_EQ, Kind.EXCL_EQ, Kind.LT, Kind.LT_EQ, Kind.GT, Kind.GT_EQ,
-    Kind.IN, Kind.AND, Kind.OR, Kind.EQ, Kind.PLUS_EQ, Kind.HYPH_EQ, Kind.STAR_EQ, Kind.SLASH_EQ,
-)
+internal val UNARY_OPERATOR = TokenSet.create(*UNARY_OPERATORS.keys.toTypedArray())
+internal val BINARY_OPERATOR = TokenSet.create(*BINARY_OPERATORS.keys.toTypedArray())
+internal val CALL_OPENERS = TokenSet.create(Kind.LEFT_PAREN, Kind.LEFT_BRACKET)
 
 internal val CODE_EXPRESSION = TokenSet.orSet(ATOMIC_CODE_EXPRESSION, UNARY_OPERATOR, TokenSet.create(Kind.UNDERSCORE))
 internal val ARRAY_OR_DICTIONARY_ITEM = TokenSet.orSet(CODE_EXPRESSION, TokenSet.create(Kind.DOTS))

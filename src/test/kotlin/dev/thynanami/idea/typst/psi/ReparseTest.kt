@@ -68,6 +68,13 @@ class ReparseTest : ParsingTestCase() {
         doReparseTest("a#[]b", "a#[[hey]]b")
     }
 
+    fun testContextOutsideFragment() {
+        doReparseTest("prefix #[ - a\n   b]", "prefix #[ - x\n   b]")
+        doReparseTest("#{} #[ - abc\n        body]", "#{long} #[ - abc\n        body]")
+        doReparseTest("a `b``c` d", "a ```c` d")
+        doReparseTest("a#{1}b", "a#{" + "- ".repeat(MAX_DEPTH - 2) + "1}b")
+    }
+
     private fun checkUnclosedString(before: String, after: String) {
         val start = before.indexOf('"')
         val token = parse("unclosed", before).findElementAt(start)!!

@@ -6,7 +6,8 @@
   psiImplPackage="dev.thynanami.idea.typst.psi.impl"
   elementTypeHolderClass="dev.thynanami.idea.typst.psi.SyntaxKind"
   elementTypeClass="dev.thynanami.idea.typst.psi.SyntaxElementType"
-  tokenTypeClass="dev.thynanami.idea.typst.psi.SyntaxTokenType"
+  elementTypeClass("code_block|content_block|args|equation|raw")="dev.thynanami.idea.typst.psi.parser.BlockElementType"
+  tokenTypeFactory="dev.thynanami.idea.typst.psi.SyntaxTokenType.create"
 
   extends("strong|emph|raw|ref|heading|list_item|enum_item|term_item|equation")=expr
   extends("math_field_access|math_call|math_delimited|math_attach|math_frac|math_root")=expr

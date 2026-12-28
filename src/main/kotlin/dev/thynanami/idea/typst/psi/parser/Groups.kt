@@ -8,6 +8,7 @@ import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.ARGUMENT
 import dev.thynanami.idea.typst.psi.ARRAY_OR_DICTIONARY_ITEM
 import dev.thynanami.idea.typst.psi.AtNewline
+import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.DESTRUCTURING_ITEM
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
@@ -174,9 +175,9 @@ private fun Parser.spread() {
 }
 
 internal fun Parser.arguments() {
-    if (!directlyAt(Kind.LEFT_PAREN) && !directlyAt(Kind.LEFT_BRACKET)) {
+    if (!at(CALL_OPENERS) || !adjacent()) {
         expected("argument list")
-        if (at(Kind.LEFT_PAREN) || at(Kind.LEFT_BRACKET)) hint("there may not be any spaces before the argument list")
+        if (at(CALL_OPENERS)) hint("there may not be any spaces before the argument list")
     }
     val arguments = mark()
     if (at(Kind.LEFT_PAREN)) {

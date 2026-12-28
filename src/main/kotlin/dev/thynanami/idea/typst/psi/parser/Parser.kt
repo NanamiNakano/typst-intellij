@@ -29,16 +29,22 @@ internal object SyntaxParser : PsiParser, LightPsiParser {
     }
 
     override fun parseLight(root: IElementType, builder: PsiBuilder) {
-        // Skip trivia without letting PsiBuilder replace Space and Parbreak with WHITE_SPACE.
-        builder.enforceCommentTokens(TRIVIA)
+        val parser = Parser(builder)
         val file = builder.mark()
-        Parser(builder).markup(atStart = true, wrapTrivia = true, topLevel = true)
+        parser.markup(atStart = true, wrapTrivia = true, topLevel = true)
         file.done(root)
     }
 }
 
 internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
+    init {
+        // Skip trivia without letting PsiBuilder replace Space and Parbreak with WHITE_SPACE.
+        builder.enforceCommentTokens(TRIVIA)
+    }
+
     var depth = 0
+    var balanced = true
+        private set
     val groupRoles = HashMap<Int, IElementType>()
 
     private var mode = AtNewline.Continue
@@ -133,6 +139,7 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
 
     fun closeDelimiter(open: Delimiter, kind: IElementType): Boolean {
         val closed = (kind != Kind.RIGHT_BRACE || tokenText == "}") && eatIf(kind)
+        if (!closed) balanced = false
         if (closed) open.start.drop() else open.start.reportBefore(open.end, "unclosed delimiter")
         open.end.drop()
         return closed
@@ -236,6 +243,7 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
     }
 
     fun depthError(stop: TokenSet? = null) {
+        balanced = false
         val marker = mark()
         var balance = 0
         withNewlineMode(AtNewline.Continue) {
