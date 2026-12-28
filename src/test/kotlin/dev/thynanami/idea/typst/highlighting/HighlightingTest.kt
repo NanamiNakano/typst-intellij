@@ -152,7 +152,7 @@ class HighlightingTest : EditorTestCase() {
     }
 
     fun testColorSettings() {
-        val page = ColorSettingsPages.getInstance().registeredPages.filterIsInstance<TypstColorSettingsPage>().single()
+        val page = ColorSettingsPages.getInstance().registeredPages.filterIsInstance<ColorSettingsPage>().single()
         assertEquals(Tag.entries.map { it.key }, page.attributeDescriptors.map { it.key })
         val scheme = EditorColorsManager.getInstance().globalScheme
         assertEquals(Font.BOLD, scheme.getAttributes(Tag.Strong.key).fontType)

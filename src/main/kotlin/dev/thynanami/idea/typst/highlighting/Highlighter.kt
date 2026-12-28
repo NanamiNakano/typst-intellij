@@ -1,6 +1,5 @@
 package dev.thynanami.idea.typst.highlighting
 
-import com.intellij.lexer.Lexer
 import com.intellij.openapi.editor.HighlighterColors
 import com.intellij.openapi.editor.colors.CodeInsightColors
 import com.intellij.openapi.editor.colors.TextAttributesKey
@@ -11,6 +10,7 @@ import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
 import dev.thynanami.idea.typst.psi.COMMENTS
 import dev.thynanami.idea.typst.psi.KEYWORD
 import com.intellij.ide.highlighter.custom.CustomHighlighterColors as Custom
+import com.intellij.lexer.Lexer as PlatformLexer
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors as Defaults
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
@@ -42,12 +42,12 @@ internal enum class Tag(val displayName: String, fallback: TextAttributesKey? = 
     val keys = arrayOf(key)
 }
 
-class TypstSyntaxHighlighterFactory : SingleLazyInstanceSyntaxHighlighterFactory() {
-    override fun createHighlighter() = TypstSyntaxHighlighter()
+class SyntaxHighlighterFactory : SingleLazyInstanceSyntaxHighlighterFactory() {
+    override fun createHighlighter() = SyntaxHighlighter()
 }
 
-class TypstSyntaxHighlighter : SyntaxHighlighterBase() {
-    override fun getHighlightingLexer(): Lexer = HighlightingLexer()
+class SyntaxHighlighter : SyntaxHighlighterBase() {
+    override fun getHighlightingLexer(): PlatformLexer = HighlightingLexer()
 
     override fun getTokenHighlights(tokenType: IElementType) =
         tokenTag(tokenType)?.keys ?: TextAttributesKey.EMPTY_ARRAY

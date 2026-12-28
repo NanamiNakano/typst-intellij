@@ -7,10 +7,10 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.tree.IReparseableElementType
 import com.intellij.psi.util.PsiTreeUtil
 import dev.thynanami.idea.typst.TypstLanguage
+import dev.thynanami.idea.typst.psi.FILE
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PsiText
 import dev.thynanami.idea.typst.psi.SyntaxTokenType
-import dev.thynanami.idea.typst.psi.TYPST_FILE
 import dev.thynanami.idea.typst.psi.hasNewlines
 import dev.thynanami.idea.typst.psi.lexer.CODE
 import dev.thynanami.idea.typst.psi.lexer.MARKUP
@@ -58,7 +58,7 @@ class BlockElementType(constantName: String) : IReparseableElementType(syntaxKin
 
     private inline fun reparse(text: CharSequence, initialMode: Int, parse: Parser.() -> Unit): ASTNode? {
         val lexer = ModeLexer(initialMode)
-        val builder = PsiBuilderFactory.getInstance().createBuilder(TypstParserDefinition(), lexer, text)
+        val builder = PsiBuilderFactory.getInstance().createBuilder(ParserDefinition(), lexer, text)
         if (lexer.firstLookaheadEnd != text.length || text.listDependsOnStartColumn(lexer.firstListMarker)) return null
         val parser = Parser(builder)
         parser.depth = RESERVED_ANCESTOR_DEPTH
@@ -75,7 +75,7 @@ internal fun PsiText.canReparse(newText: CharSequence): Boolean {
     val markup = treeParent ?: return false
     if (markup.elementType != Kind.MARKUP) return false
     when (markup.treeParent?.elementType) {
-        TYPST_FILE, Kind.CONTENT_BLOCK, Kind.HEADING, Kind.LIST_ITEM, Kind.ENUM_ITEM -> Unit
+        FILE, Kind.CONTENT_BLOCK, Kind.HEADING, Kind.LIST_ITEM, Kind.ENUM_ITEM -> Unit
         else -> return false
     }
 

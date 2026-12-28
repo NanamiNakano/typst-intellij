@@ -3,7 +3,7 @@ package dev.thynanami.idea.typst
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import dev.thynanami.idea.typst.psi.TypstFile
-import dev.thynanami.idea.typst.psi.parser.TypstParserDefinition
+import dev.thynanami.idea.typst.psi.parser.ParserDefinition
 import com.intellij.testFramework.ParsingTestCase as PlatformParsingTestCase
 
 abstract class EditorTestCase : BasePlatformTestCase() {
@@ -20,7 +20,7 @@ abstract class EditorTestCase : BasePlatformTestCase() {
     }
 }
 
-abstract class ParsingTestCase : PlatformParsingTestCase("", "typ", TypstParserDefinition()) {
+abstract class ParsingTestCase : PlatformParsingTestCase("", "typ", ParserDefinition()) {
     override fun getTestDataPath() = Suite.path
 
     protected fun parse(name: String, source: String) = parseFile(name, source) as TypstFile

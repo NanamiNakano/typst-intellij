@@ -15,16 +15,16 @@
                   language="Typst"
                   extensions="typ"/>
         <lang.parserDefinition language="Typst"
-                               implementationClass="dev.thynanami.idea.typst.psi.parser.TypstParserDefinition"/>
+                               implementationClass="dev.thynanami.idea.typst.psi.parser.ParserDefinition"/>
         <lang.namesValidator language="Typst"
-                             implementationClass="dev.thynanami.idea.typst.psi.TypstNamesValidator"/>
+                             implementationClass="dev.thynanami.idea.typst.psi.NamesValidator"/>
         <lang.syntaxHighlighterFactory language="Typst"
-                                       implementationClass="dev.thynanami.idea.typst.highlighting.TypstSyntaxHighlighterFactory"/>
+                                       implementationClass="dev.thynanami.idea.typst.highlighting.SyntaxHighlighterFactory"/>
         <annotator language="Typst"
-                   implementationClass="dev.thynanami.idea.typst.highlighting.TypstAnnotator"/>
-        <highlightErrorFilter implementation="dev.thynanami.idea.typst.highlighting.TypstErrorFilter"/>
+                   implementationClass="dev.thynanami.idea.typst.highlighting.Annotator"/>
+        <highlightErrorFilter implementation="dev.thynanami.idea.typst.highlighting.ErrorFilter"/>
         <colorSettings displayName="Typst"
-                       implementation="dev.thynanami.idea.typst.highlighting.TypstColorSettingsPage"/>
+                       implementation="dev.thynanami.idea.typst.highlighting.ColorSettingsPage"/>
         <additionalTextAttributes scheme="Default" file="colors/Typst.xml"/>
         <additionalTextAttributes scheme="Darcula" file="colors/Typst.xml"/>
     </extensions>

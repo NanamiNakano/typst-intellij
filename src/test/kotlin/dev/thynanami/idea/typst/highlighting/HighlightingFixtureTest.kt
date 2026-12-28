@@ -7,7 +7,7 @@ import dev.thynanami.idea.typst.Suite
 import dev.thynanami.idea.typst.psi.diagnosis
 
 class HighlightingFixtureTest : ParsingTestCase() {
-    private val lexer = TypstSyntaxHighlighter().highlightingLexer
+    private val lexer = SyntaxHighlighter().highlightingLexer
 
     fun testHighlights() = Suite.compare("typst-highlights") { name, source ->
         val psi = parse(name, source)

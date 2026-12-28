@@ -17,7 +17,7 @@ import dev.thynanami.idea.typst.TypstLanguage
 import dev.thynanami.idea.typst.psi.parser.canReparse
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-internal val TYPST_FILE = IFileElementType(TypstLanguage)
+internal val FILE = IFileElementType(TypstLanguage)
 
 class TypstFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, TypstLanguage) {
     override fun getFileType() = TypstFileType

@@ -1,7 +1,6 @@
 package dev.thynanami.idea.typst.psi.lexer
 
 import com.intellij.lexer.DelegateLexer
-import com.intellij.lexer.Lexer
 import com.intellij.lexer.LookAheadLexer
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.tree.IElementType
@@ -19,10 +18,11 @@ import dev.thynanami.idea.typst.psi.UNARY_OPERATOR
 import dev.thynanami.idea.typst.psi.hasNewlines
 import dev.thynanami.idea.typst.psi.isIndented
 import dev.thynanami.idea.typst.psi.isTerminator
+import com.intellij.lexer.Lexer as PlatformLexer
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 // DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
-class TypstLexer : DelegateLexer(ModeLexer())
+class Lexer : DelegateLexer(ModeLexer())
 
 // IntelliJ tokenizes before parsing, so the lexer must find where embedded code and math end.
 internal class ModeLexer(
@@ -59,7 +59,7 @@ internal class ModeLexer(
         while (tokenStart < startOffset && tokenType != null) advance()
     }
 
-    override fun lookAhead(baseLexer: Lexer) {
+    override fun lookAhead(baseLexer: PlatformLexer) {
         if (input.tokenStart >= restartAfter) origin = input.tokenStart
         restartAfter = maxOf(restartAfter, input.lookaheadEnd)
         when (input.tokenType) {

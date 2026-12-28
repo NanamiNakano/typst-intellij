@@ -10,7 +10,7 @@ import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.LITERAL
 import dev.thynanami.idea.typst.psi.hasNewlines
-import dev.thynanami.idea.typst.psi.lexer.TypstLexer
+import dev.thynanami.idea.typst.psi.lexer.Lexer
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal val FUNCTION = IElementType("Function", TypstLanguage)
@@ -21,7 +21,7 @@ private val HASH_TARGETS = TokenSet.andNot(
     ATOMIC_CODE_EXPRESSION, TokenSet.create(Kind.LABEL, Kind.DOLLAR, Kind.RAW, Kind.RAW_DELIM),
 )
 
-internal class HighlightingLexer : DelegateLexer(TypstLexer()) {
+internal class HighlightingLexer : DelegateLexer(Lexer()) {
     private class Group(val parent: Group? = null, val close: IElementType? = null, val punctuation: Boolean = false) {
         var interpolation = false
         var statement = false

@@ -2,7 +2,6 @@ package dev.thynanami.idea.typst.highlighting
 
 import com.intellij.codeInsight.highlighting.HighlightErrorFilter
 import com.intellij.lang.annotation.AnnotationHolder
-import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.util.text.HtmlBuilder
@@ -13,16 +12,17 @@ import com.intellij.psi.TokenType
 import dev.thynanami.idea.typst.TypstLanguage
 import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.tree.*
+import com.intellij.lang.annotation.Annotator as PlatformAnnotator
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 private val inlineCode = Regex("`([^`\r\n]+)`")
 
-private val PsiErrorElement.needsTypstTooltip: Boolean
+private val PsiErrorElement.needsRichTooltip: Boolean
     get() = language == TypstLanguage && errorDescription.let { '\n' in it || '`' in it }
 
 // Leave plain errors to IntelliJ. The annotator supplies tooltips with line breaks and inline code.
-class TypstErrorFilter : HighlightErrorFilter(), DumbAware {
-    override fun shouldHighlightErrorElement(element: PsiErrorElement) = !element.needsTypstTooltip
+class ErrorFilter : HighlightErrorFilter(), DumbAware {
+    override fun shouldHighlightErrorElement(element: PsiErrorElement) = !element.needsRichTooltip
 }
 
 private fun HtmlBuilder.appendMessage(message: String) {
@@ -49,9 +49,9 @@ private fun SyntaxDiagnostic.tooltip(): String {
     return html.wrapWithHtmlBody().toString()
 }
 
-class TypstAnnotator : Annotator, DumbAware {
+class Annotator : PlatformAnnotator, DumbAware {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
-        if (element is PsiErrorElement && !element.needsTypstTooltip) return
+        if (element is PsiErrorElement && !element.needsRichTooltip) return
         element.syntaxDiagnostic?.let { diagnostic ->
             val severity = if (diagnostic.isError) HighlightSeverity.ERROR else HighlightSeverity.WARNING
             val description = if (element is PsiErrorElement) element.errorDescription else diagnostic.description

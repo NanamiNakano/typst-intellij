@@ -2,13 +2,13 @@ package dev.thynanami.idea.typst.highlighting
 
 import com.intellij.openapi.options.colors.AttributesDescriptor
 import com.intellij.openapi.options.colors.ColorDescriptor
-import com.intellij.openapi.options.colors.ColorSettingsPage
 import dev.thynanami.idea.typst.TypstFileType
+import com.intellij.openapi.options.colors.ColorSettingsPage as PlatformColorSettingsPage
 
-class TypstColorSettingsPage : ColorSettingsPage {
+class ColorSettingsPage : PlatformColorSettingsPage {
     override fun getDisplayName() = TypstFileType.name
     override fun getIcon() = TypstFileType.icon
-    override fun getHighlighter() = TypstSyntaxHighlighter()
+    override fun getHighlighter() = SyntaxHighlighter()
 
     override fun getAttributeDescriptors() = Tag.entries.map { tag ->
         AttributesDescriptor({ tag.displayName }, tag.key)

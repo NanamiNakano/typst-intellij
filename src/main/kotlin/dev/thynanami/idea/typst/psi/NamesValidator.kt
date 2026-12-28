@@ -1,13 +1,13 @@
 package dev.thynanami.idea.typst.psi
 
-import com.intellij.lang.refactoring.NamesValidator
 import com.intellij.openapi.project.Project
 import com.intellij.psi.tree.IElementType
 import dev.thynanami.idea.typst.psi.lexer.CODE
 import dev.thynanami.idea.typst.psi.lexer.SyntaxLexer
+import com.intellij.lang.refactoring.NamesValidator as PlatformNamesValidator
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-class TypstNamesValidator : NamesValidator {
+class NamesValidator : PlatformNamesValidator {
     override fun isKeyword(name: String, project: Project?): Boolean {
         val kind = codeToken(name) ?: return false
         return kind in KEYWORD || kind == Kind.BOOL
