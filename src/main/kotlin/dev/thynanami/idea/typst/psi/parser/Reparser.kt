@@ -5,7 +5,6 @@ import com.intellij.lang.Language
 import com.intellij.lang.PsiBuilderFactory
 import com.intellij.openapi.project.Project
 import com.intellij.psi.tree.IReparseableElementType
-import com.intellij.psi.tree.IReparseableLeafElementType
 import com.intellij.psi.util.PsiTreeUtil
 import dev.thynanami.idea.typst.TypstLanguage
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
@@ -72,28 +71,24 @@ class BlockElementType(constantName: String) : IReparseableElementType(syntaxKin
         marker >= 0 && !hasNewlines(0, marker) && hasNewlines(marker, length)
 }
 
-internal class TextElementType : SyntaxTokenType("Text"), IReparseableLeafElementType<ASTNode> {
-    override fun reparseLeaf(leaf: ASTNode, newText: CharSequence): ASTNode? {
-        val markup = leaf.treeParent ?: return null
-        if (markup.elementType != Kind.MARKUP) return null
-        when (markup.treeParent?.elementType) {
-            TYPST_FILE, Kind.CONTENT_BLOCK, Kind.HEADING, Kind.LIST_ITEM, Kind.ENUM_ITEM -> Unit
-            else -> return null
-        }
-
-        if (!leaf.treePrev.isTextBoundary(left = true)) return null
-        val right = leaf.treeNext ?: PsiTreeUtil.nextLeaf(leaf.psi)?.node
-        if (!right.isTextBoundary(left = false)) return null
-
-        val lexer = SyntaxLexer()
-        fun isSingleTextToken(text: CharSequence): Boolean {
-            lexer.start(text)
-            return lexer.tokenType == Kind.TEXT && lexer.tokenEnd == text.length
-        }
-        if (!isSingleTextToken(leaf.chars) || !isSingleTextToken(newText)) return null
-        if (leaf.hasListMarkerLaterOnLine()) return null
-        return PsiText(newText.toString())
+internal fun PsiText.canReparse(newText: CharSequence): Boolean {
+    val markup = treeParent ?: return false
+    if (markup.elementType != Kind.MARKUP) return false
+    when (markup.treeParent?.elementType) {
+        TYPST_FILE, Kind.CONTENT_BLOCK, Kind.HEADING, Kind.LIST_ITEM, Kind.ENUM_ITEM -> Unit
+        else -> return false
     }
+
+    if (!treePrev.isTextBoundary(left = true)) return false
+    val right = treeNext ?: PsiTreeUtil.nextLeaf(this)?.node
+    if (!right.isTextBoundary(left = false)) return false
+
+    val lexer = SyntaxLexer()
+    fun isSingleTextToken(text: CharSequence): Boolean {
+        lexer.start(text)
+        return lexer.tokenType == Kind.TEXT && lexer.tokenEnd == text.length
+    }
+    return isSingleTextToken(chars) && isSingleTextToken(newText) && !hasListMarkerLaterOnLine()
 }
 
 private fun ASTNode?.isTextBoundary(left: Boolean) = when {

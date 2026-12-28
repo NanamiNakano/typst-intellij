@@ -1,5 +1,6 @@
 package dev.thynanami.idea.typst.highlighting
 
+import com.intellij.lexer.Lexer
 import com.intellij.openapi.editor.HighlighterColors
 import com.intellij.openapi.editor.colors.CodeInsightColors
 import com.intellij.openapi.editor.colors.TextAttributesKey
@@ -9,10 +10,6 @@ import com.intellij.psi.tree.IElementType
 import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
 import dev.thynanami.idea.typst.psi.COMMENTS
 import dev.thynanami.idea.typst.psi.KEYWORD
-import dev.thynanami.idea.typst.psi.lexer.FUNCTION
-import dev.thynanami.idea.typst.psi.lexer.INTERPOLATED
-import dev.thynanami.idea.typst.psi.lexer.PUNCTUATION
-import dev.thynanami.idea.typst.psi.lexer.TypstLexer
 import com.intellij.ide.highlighter.custom.CustomHighlighterColors as Custom
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors as Defaults
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
@@ -50,7 +47,7 @@ class TypstSyntaxHighlighterFactory : SingleLazyInstanceSyntaxHighlighterFactory
 }
 
 class TypstSyntaxHighlighter : SyntaxHighlighterBase() {
-    override fun getHighlightingLexer() = TypstLexer(highlighting = true)
+    override fun getHighlightingLexer(): Lexer = HighlightingLexer()
 
     override fun getTokenHighlights(tokenType: IElementType) =
         tokenTag(tokenType)?.keys ?: TextAttributesKey.EMPTY_ARRAY

@@ -1,6 +1,7 @@
 package dev.thynanami.idea.typst.psi
 
 import com.intellij.extapi.psi.PsiFileBase
+import com.intellij.lang.ASTNode
 import com.intellij.psi.FileViewProvider
 import com.intellij.psi.PsiElement
 import com.intellij.psi.ResolveState
@@ -10,9 +11,10 @@ import com.intellij.psi.scope.PsiScopeProcessor
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.IFileElementType
 import com.intellij.psi.tree.ILeafElementType
+import com.intellij.psi.tree.IReparseableLeafElementType
 import dev.thynanami.idea.typst.TypstFileType
 import dev.thynanami.idea.typst.TypstLanguage
-import dev.thynanami.idea.typst.psi.parser.TextElementType
+import dev.thynanami.idea.typst.psi.parser.canReparse
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal val TYPST_FILE = IFileElementType(TypstLanguage)
@@ -36,51 +38,51 @@ class SyntaxElementType(constantName: String) : IElementType(syntaxKindName(cons
 internal fun syntaxKindName(constantName: String) =
     constantName.lowercase().split('_').joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
 
-open class SyntaxTokenType(debugName: String) : IElementType(debugName, TypstLanguage), ILeafElementType {
+open class SyntaxTokenType(debugName: String) :
+    IElementType(debugName, TypstLanguage), ILeafElementType, IReparseableLeafElementType<ASTNode> {
     override fun createLeafNode(text: CharSequence): LeafPsiElement = when (this) {
-        DeclarationType.IDENT -> PsiIdentDeclaration(text)
-        DeclarationType.LABEL -> PsiLabelDeclaration(text)
-        DeclarationType.STRING_KEY -> PsiStringKey(text)
+        DeclarationType.IDENT -> PsiIdentDeclaration(this, text)
+        DeclarationType.LABEL -> PsiLabelDeclaration(this, text)
+        DeclarationType.STRING_KEY -> PsiStringKey(this, text)
 
-        Kind.SPACE -> PsiSpace(text)
-        Kind.PARBREAK -> PsiParbreak(text)
-        Kind.LINE_COMMENT -> PsiLineComment(text)
-        Kind.BLOCK_COMMENT -> PsiBlockComment(text)
+        Kind.SPACE -> PsiSpace(this, text)
+        Kind.PARBREAK -> PsiParbreak(this, text)
+        Kind.LINE_COMMENT -> PsiLineComment(this, text)
+        Kind.BLOCK_COMMENT -> PsiBlockComment(this, text)
         Kind.SHEBANG -> PsiCommentImpl(this, text)
 
-        Kind.TEXT -> PsiText(text)
-        Kind.LINEBREAK -> PsiLinebreak(text)
-        Kind.ESCAPE -> PsiEscape(text)
-        Kind.SHORTHAND -> PsiShorthand(text)
-        Kind.SMART_QUOTE -> PsiSmartQuote(text)
-        Kind.LINK -> PsiLink(text)
-        Kind.RAW_LANG -> PsiRawLang(text)
-        Kind.RAW_DELIM -> PsiRawDelim(text)
-        Kind.LABEL -> PsiLabel(text)
-        Kind.REF_MARKER -> PsiRefMarker(text)
+        Kind.TEXT -> PsiText(this, text)
+        Kind.LINEBREAK -> PsiLinebreak(this, text)
+        Kind.ESCAPE -> PsiEscape(this, text)
+        Kind.SHORTHAND -> PsiShorthand(this, text)
+        Kind.SMART_QUOTE -> PsiSmartQuote(this, text)
+        Kind.LINK -> PsiLink(this, text)
+        Kind.RAW_LANG -> PsiRawLang(this, text)
+        Kind.RAW_DELIM -> PsiRawDelim(this, text)
+        Kind.LABEL -> PsiLabel(this, text)
+        Kind.REF_MARKER -> PsiRefMarker(this, text)
 
-        Kind.MATH_TEXT -> PsiMathText(text)
-        Kind.MATH_IDENT -> PsiMathIdent(text)
-        Kind.MATH_SHORTHAND -> PsiMathShorthand(text)
-        Kind.MATH_ALIGN_POINT -> PsiMathAlignPoint(text)
-        Kind.MATH_PRIMES -> PsiMathPrimes(text)
+        Kind.MATH_TEXT -> PsiMathText(this, text)
+        Kind.MATH_IDENT -> PsiMathIdent(this, text)
+        Kind.MATH_SHORTHAND -> PsiMathShorthand(this, text)
+        Kind.MATH_ALIGN_POINT -> PsiMathAlignPoint(this, text)
+        Kind.MATH_PRIMES -> PsiMathPrimes(this, text)
 
-        Kind.IDENT -> PsiIdent(text)
-        Kind.UNDERSCORE -> PsiUnderscore(text)
-        Kind.NONE -> PsiNone(text)
-        Kind.AUTO -> PsiAuto(text)
-        Kind.BOOL -> PsiBool(text)
-        Kind.INT -> PsiInt(text)
-        Kind.FLOAT -> PsiFloat(text)
-        Kind.NUMERIC -> PsiNumeric(text)
-        Kind.STR -> PsiStr(text)
+        Kind.IDENT -> PsiIdent(this, text)
+        Kind.UNDERSCORE -> PsiUnderscore(this, text)
+        Kind.NONE -> PsiNone(this, text)
+        Kind.AUTO -> PsiAuto(this, text)
+        Kind.BOOL -> PsiBool(this, text)
+        Kind.INT -> PsiInt(this, text)
+        Kind.FLOAT -> PsiFloat(this, text)
+        Kind.NUMERIC -> PsiNumeric(this, text)
+        Kind.STR -> PsiStr(this, text)
         else -> LeafPsiElement(this, text)
     }
 
-    companion object {
-        @JvmStatic
-        fun create(debugName: String): SyntaxTokenType =
-            if (debugName == "Text") TextElementType() else SyntaxTokenType(debugName)
+    override fun reparseLeaf(leaf: ASTNode, newText: CharSequence): ASTNode? {
+        if (leaf !is PsiText || !leaf.canReparse(newText)) return null
+        return createLeafNode(newText.toString())
     }
 }
 

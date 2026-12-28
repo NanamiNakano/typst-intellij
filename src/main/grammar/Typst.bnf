@@ -7,7 +7,7 @@
   elementTypeHolderClass="dev.thynanami.idea.typst.psi.SyntaxKind"
   elementTypeClass="dev.thynanami.idea.typst.psi.SyntaxElementType"
   elementTypeClass("code_block|content_block|args|equation|raw")="dev.thynanami.idea.typst.psi.parser.BlockElementType"
-  tokenTypeFactory="dev.thynanami.idea.typst.psi.SyntaxTokenType.create"
+  tokenTypeClass="dev.thynanami.idea.typst.psi.SyntaxTokenType"
 
   extends="dev.thynanami.idea.typst.psi.WrapperElement"
   extends("strong|emph|raw|ref|heading|list_item|enum_item|term_item|equation")=expr

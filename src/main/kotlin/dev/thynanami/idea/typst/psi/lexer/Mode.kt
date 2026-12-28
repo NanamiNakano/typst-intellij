@@ -5,8 +5,6 @@ import com.intellij.lexer.Lexer
 import com.intellij.lexer.LookAheadLexer
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.tree.IElementType
-import com.intellij.psi.tree.TokenSet
-import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
 import dev.thynanami.idea.typst.psi.CALL_OPENERS
@@ -16,7 +14,6 @@ import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PATTERN
 import dev.thynanami.idea.typst.psi.PATTERN_LEAF
 import dev.thynanami.idea.typst.psi.STATEMENT
-import dev.thynanami.idea.typst.psi.SyntaxTokenType
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.UNARY_OPERATOR
 import dev.thynanami.idea.typst.psi.hasNewlines
@@ -24,24 +21,12 @@ import dev.thynanami.idea.typst.psi.isIndented
 import dev.thynanami.idea.typst.psi.isTerminator
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-internal val FUNCTION = SyntaxTokenType("Function")
-internal val INTERPOLATED = SyntaxTokenType("Interpolated")
-internal val PUNCTUATION = SyntaxTokenType("Punctuation")
-
-private val CODE_DELIMITERS = TokenSet.create(
-    Kind.LEFT_PAREN, Kind.RIGHT_PAREN, Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET,
-)
-private val HASH_TARGETS = TokenSet.andNot(
-    ATOMIC_CODE_EXPRESSION, TokenSet.create(Kind.LABEL, Kind.DOLLAR, Kind.RAW, Kind.RAW_DELIM),
-)
-
 // DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
-class TypstLexer(highlighting: Boolean = false) : DelegateLexer(ModeLexer(highlighting = highlighting))
+class TypstLexer : DelegateLexer(ModeLexer())
 
 // IntelliJ tokenizes before parsing, so the lexer must find where embedded code and math end.
 internal class ModeLexer(
     private val initialMode: Int = MARKUP,
-    private val highlighting: Boolean = false,
     private val input: SyntaxLexer = SyntaxLexer(),
 ) : LookAheadLexer(input) {
 
@@ -91,11 +76,6 @@ internal class ModeLexer(
 
     override fun addToken(endOffset: Int, type: IElementType?) {
         if (cacheSize and 1023 == 1023) ProgressManager.checkCanceled()
-        if (highlighting && cacheSize > 0 && CALL_OPENERS.contains(type)) {
-            when (getCachedType(cacheSize - 1)) {
-                Kind.IDENT, Kind.MATH_IDENT, INTERPOLATED -> replaceCachedType(cacheSize - 1, FUNCTION)
-            }
-        }
         super.addToken(endOffset, type)
     }
 
@@ -103,9 +83,6 @@ internal class ModeLexer(
         val end = input.tokenEnd
         if (input.tokenType == Kind.RAW) source.splitRaw(input.tokenStart, end, ::addToken)
         else addToken(input.tokenType)
-        if (highlighting && (input.state == CODE || mode == CODE) && CODE_DELIMITERS.contains(input.tokenType)) {
-            replaceCachedType(cacheSize - 1, PUNCTUATION)
-        }
         if (mode == null) input.advance() else switch(mode, end)
         commit()
     }
@@ -293,24 +270,19 @@ internal class ModeLexer(
 
     private fun embedded() {
         val outer = input.state
-        val hash = cacheSize
         take(CODE)
         val head = input.tokenType
         if (TRIVIA.contains(head)) {
             accept(Kind.ERROR)
         } else {
             val statement = STATEMENT.contains(head)
-            expression(atomic = true, interpolateFields = highlighting)
+            expression(atomic = true)
             when (code()) {
                 Kind.SEMICOLON -> if (statement || adjacent) take()
                 Kind.ERROR -> if (statement) take()
             }
         }
         leaveMode(outer)
-        if (highlighting && HASH_TARGETS.contains(head) && cacheSize > hash + 1) {
-            if (getCachedType(hash + 1) == Kind.IDENT) replaceCachedType(hash + 1, INTERPOLATED)
-            replaceCachedType(hash, getCachedType(hash + 1))
-        }
     }
 
     private val adjacent get() = input.tokenStart == lastEnd
@@ -388,7 +360,7 @@ internal class ModeLexer(
         }
     }
 
-    private fun expression(atomic: Boolean = false, interpolateFields: Boolean = false) {
+    private fun expression(atomic: Boolean = false) {
         if (code() == null) return
         scoped {
             while (true) {
@@ -407,9 +379,6 @@ internal class ModeLexer(
                         next == Kind.DOT && (!atomic || adjacent && fieldFollows()) -> {
                             take()
                             expect(Kind.IDENT)
-                            if (interpolateFields && getCachedType(cacheSize - 1) == Kind.IDENT) {
-                                replaceCachedType(cacheSize - 1, INTERPOLATED)
-                            }
                         }
                         else -> break
                     }

@@ -12,6 +12,7 @@ import com.intellij.psi.ResolveState
 import com.intellij.psi.SyntaxTraverser
 import com.intellij.psi.TokenType
 import com.intellij.psi.scope.PsiScopeProcessor
+import com.intellij.psi.tree.IElementType
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import dev.thynanami.idea.typst.psi.tree.*
@@ -21,18 +22,18 @@ interface PsiDeclaration : PsiNameIdentifierOwner {
     override fun getNameIdentifier(): PsiElement = this
 }
 
-internal class PsiIdentDeclaration(text: CharSequence) : PsiIdent(text, DeclarationType.IDENT), PsiDeclaration {
+internal class PsiIdentDeclaration(type: IElementType, text: CharSequence) : PsiIdent(type, text), PsiDeclaration {
     override fun getName() = text
     override fun setName(name: String): PsiElement = replaceWithText(name).psi
 }
 
-internal class PsiLabelDeclaration(text: CharSequence) : PsiLabel(text, DeclarationType.LABEL), PsiDeclaration {
+internal class PsiLabelDeclaration(type: IElementType, text: CharSequence) : PsiLabel(type, text), PsiDeclaration {
     override fun getName() = value
     override fun getTextOffset() = startOffset + 1
     override fun setName(name: String): PsiElement = replaceWithText("<$name>").psi
 }
 
-internal class PsiStringKey(text: CharSequence) : PsiStr(text, DeclarationType.STRING_KEY), PsiDeclaration {
+internal class PsiStringKey(type: IElementType, text: CharSequence) : PsiStr(type, text), PsiDeclaration {
     override fun getName() = value
     override fun getTextOffset() = startOffset + 1
     override fun setName(name: String): PsiElement = replaceWithText("\"$name\"").psi

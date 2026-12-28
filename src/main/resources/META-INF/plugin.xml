@@ -16,6 +16,8 @@
                   extensions="typ"/>
         <lang.parserDefinition language="Typst"
                                implementationClass="dev.thynanami.idea.typst.psi.parser.TypstParserDefinition"/>
+        <lang.namesValidator language="Typst"
+                             implementationClass="dev.thynanami.idea.typst.psi.TypstNamesValidator"/>
         <lang.syntaxHighlighterFactory language="Typst"
                                        implementationClass="dev.thynanami.idea.typst.highlighting.TypstSyntaxHighlighterFactory"/>
         <annotator language="Typst"
