@@ -5,7 +5,8 @@ import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.project.DumbAware
 import com.intellij.psi.PsiElement
-import com.intellij.psi.util.PsiTreeUtil
+import dev.thynanami.idea.typst.psi.*
+import dev.thynanami.idea.typst.psi.tree.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 class TypstAnnotator : Annotator, DumbAware {
@@ -16,57 +17,61 @@ class TypstAnnotator : Annotator, DumbAware {
     }
 }
 
-private val PsiElement.kind get() = node.elementType
+internal fun contextualTag(element: PsiElement): Tag? = when (element) {
+    is PsiStrong -> Tag.Strong
+    is PsiEmph -> Tag.Emph
+    is PsiRaw -> Tag.Raw
+    is PsiRef -> Tag.Ref
+    is PsiHeading -> Tag.Heading
+    is PsiMarkup if element.parent is PsiTermItem && element.isFollowedByColon -> Tag.ListTerm
+    is PsiMathShorthand -> Tag.Escape
+    is PsiUnderscore if element.parent is PsiMathAttach -> Tag.MathOperator
+    is PsiIdent -> if (element.isShowFunction()) Tag.Function else null
+    else -> contextualTokenTag(element)
+}
 
-internal fun contextualTag(element: PsiElement): Tag? = when (element.kind) {
-    Kind.STRONG -> Tag.Strong
-    Kind.EMPH -> Tag.Emph
-    Kind.RAW -> Tag.Raw
-    Kind.REF -> Tag.Ref
-    Kind.HEADING -> Tag.Heading
+private fun contextualTokenTag(token: PsiElement): Tag? = when (token.syntaxKind) {
     Kind.LIST_MARKER, Kind.ENUM_MARKER, Kind.TERM_MARKER -> Tag.ListMarker
-    Kind.MARKUP if element.parent.kind == Kind.TERM_ITEM &&
-        PsiTreeUtil.skipWhitespacesAndCommentsForward(element)?.kind == Kind.COLON -> Tag.ListTerm
-
-    Kind.MATH_SHORTHAND -> Tag.Escape
-    Kind.LEFT_PAREN, Kind.RIGHT_PAREN -> when (element.parent.kind) {
-        Kind.MATH -> Tag.MathGroupingParens
-        Kind.MATH_ARGS -> Tag.Punctuation
+    Kind.LEFT_PAREN, Kind.RIGHT_PAREN -> when (token.parent) {
+        is PsiMath -> Tag.MathGroupingParens
+        is PsiMathArgs -> Tag.Punctuation
         else -> null
     }
-    Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET -> if (element.parent.parent?.kind == Kind.REF) Tag.Punctuation else null
+    Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET -> {
+        val block = token.parent
+        if ((block.parent as? PsiRef)?.supplement === block) Tag.Punctuation else null
+    }
     Kind.COMMA, Kind.SEMICOLON, Kind.COLON, Kind.DOT -> Tag.Punctuation
-    Kind.STAR if element.parent.kind != Kind.STRONG -> Tag.Operator
-    Kind.UNDERSCORE if element.parent.kind == Kind.MATH_ATTACH -> Tag.MathOperator
-    Kind.SLASH -> if (element.parent.kind == Kind.MATH_FRAC) Tag.MathOperator else Tag.Operator
-
-    Kind.IDENT -> identifierTag(element)
-    Kind.HASH -> hashTag(element)
+    Kind.STAR if token.parent !is PsiStrong -> Tag.Operator
+    Kind.SLASH -> if (token.parent is PsiMathFrac) Tag.MathOperator else Tag.Operator
+    Kind.HASH -> hashTag(token.nextSibling)
     else -> null
 }
 
-private fun identifierTag(ident: PsiElement): Tag? {
-    var target = ident
-    while (target.parent.kind == Kind.FIELD_ACCESS) target = target.parent
-    if (target.parent.kind == Kind.SHOW_RULE) {
-        if (PsiTreeUtil.nextCodeLeaf(ident)?.kind == Kind.COLON) return Tag.Function
-        var prev = PsiTreeUtil.prevCodeLeaf(ident)
-        while (prev?.kind == Kind.DOT) {
-            val name = PsiTreeUtil.prevCodeLeaf(prev) ?: break
-            if (name.kind != Kind.IDENT) break
-            prev = PsiTreeUtil.prevCodeLeaf(name)
-        }
-        if (prev?.kind == Kind.COLON) return Tag.Function
+private val PsiElement.isFollowedByColon: Boolean get() = nextSignificantSibling?.syntaxKind == Kind.COLON
+
+private fun PsiIdent.isShowFunction(): Boolean {
+    var expr: PsiElement = this
+    while (expr.parent is PsiFieldAccess) expr = expr.parent
+    val rule = expr.parent as? PsiShowRule ?: return false
+    if (expr === rule.selector) {
+        if (expr is PsiFieldAccess && expr.field !== this) return false
+        return expr.isFollowedByColon
     }
-    return null
+    if (expr !== rule.transform) return false
+    while (expr is PsiFieldAccess) expr = expr.target ?: return false
+    return expr is PsiIdent
 }
 
-private fun hashTag(hash: PsiElement): Tag? {
-    val expr = hash.nextSibling ?: return null
-    if (expr.kind != Kind.FIELD_ACCESS && expr.kind != Kind.FUNC_CALL) return null
-    return when (PsiTreeUtil.firstChild(expr).kind) {
-        Kind.LABEL -> Tag.Label
-        Kind.DOLLAR -> Tag.MathDelimiter
-        else -> null
+private tailrec fun hashTag(expr: PsiElement?): Tag? {
+    val target = when (expr) {
+        is PsiFieldAccess -> expr.target
+        is PsiFuncCall -> expr.callee
+        else -> return null
+    }
+    return when (target) {
+        is PsiLabel -> Tag.Label
+        is PsiEquation -> Tag.MathDelimiter
+        else -> hashTag(target)
     }
 }

@@ -16,6 +16,11 @@
   // Using extends here would hide getMath() and getContentBlockList().
   implements("math|content_block")="dev.thynanami.idea.typst.psi.PsiExpr"
 
+  implements("parenthesized|destructuring")="dev.thynanami.idea.typst.psi.tree.PsiPattern"
+  implements("import_item_path|renamed_import_item")="dev.thynanami.idea.typst.psi.tree.PsiImportItem"
+  // The leading identifier is itself a PsiExpr. A first-child lookup would return the name.
+  methods("named|closure")=[expr=""]
+
   tokens=[
     ERROR='Error'
     SPACE='Space'

@@ -12,6 +12,7 @@ import dev.thynanami.idea.typst.psi.PARAM
 import dev.thynanami.idea.typst.psi.PATTERN_LEAF
 import dev.thynanami.idea.typst.psi.TRIVIA
 import dev.thynanami.idea.typst.psi.isTerminator
+import dev.thynanami.idea.typst.psi.tree.decodeStringLiteral
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 // Cache the role determined after ')' to avoid exponential backtracking in nested closures.
@@ -68,27 +69,6 @@ private fun Parser.singleToken(index: Int): Boolean {
     return rawTokenIndex() + i == index
 }
 
-private val ESCAPE = Regex("""\\(?:[nrt"\\]|u\{([0-9a-fA-F]*)}?)""")
-
-private fun String.dictionaryKey(): String {
-    if (!startsWith('"')) return this
-    val key = substring(1, length - 1)
-    if ('\\' !in key) return key
-    return ESCAPE.replace(key) { match ->
-        when (val c = match.value[1]) {
-            'n' -> "\n"
-            'r' -> "\r"
-            't' -> "\t"
-            'u' -> {
-                val cp = match.groupValues[1].toIntOrNull(16)
-                if (cp == null || !Character.isValidCodePoint(cp) || cp in 0xD800..0xDFFF) match.value
-                else Character.toString(cp)
-            }
-            else -> c.toString()
-        }
-    }
-}
-
 private fun Parser.parenthesizedOrArrayOrDict(allowParams: Boolean = false): IElementType {
     val group = mark()
     var positional = false
@@ -114,7 +94,7 @@ private fun Parser.parenthesizedOrArrayOrDict(allowParams: Boolean = false): IEl
                 codeExpr()
                 val pair = tokenType == Kind.COLON
                 val literal = key != null && (pair || canBeParams) && singleToken(index)
-                val unique = literal && seen.add(key.dictionaryKey())
+                val unique = literal && seen.add(if (first == Kind.STR) key.decodeStringLiteral() else key)
                 canBeParams = canBeParams && first == Kind.IDENT && unique
                 if (pair) {
                     if (literal && !unique) error("Duplicate key")

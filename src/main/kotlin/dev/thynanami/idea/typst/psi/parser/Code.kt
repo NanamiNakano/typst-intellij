@@ -10,10 +10,12 @@ import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PATTERN
 import dev.thynanami.idea.typst.psi.STMT
 import dev.thynanami.idea.typst.psi.TRIVIA
-import dev.thynanami.idea.typst.psi.UNARY_OP
 import dev.thynanami.idea.typst.psi.isNewline
 import dev.thynanami.idea.typst.psi.isRustWhitespace
 import dev.thynanami.idea.typst.psi.isTerminator
+import dev.thynanami.idea.typst.psi.tree.BINARY_OPERATORS
+import dev.thynanami.idea.typst.psi.tree.BinaryOperator
+import dev.thynanami.idea.typst.psi.tree.UNARY_OPERATORS
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 private fun Parser.codeExprs() {
@@ -73,10 +75,10 @@ internal fun Parser.codeExpr() = codeExprPrec(atomic = false, minPrec = 0)
 
 internal fun Parser.codeExprPrec(atomic: Boolean, minPrec: Int): Unit = nested {
     var expr = mark()
-    if (!atomic && at(UNARY_OP)) {
-        val precedence = if (at(Kind.NOT)) 4 else 7
+    val unary = if (atomic) null else UNARY_OPERATORS[tokenType]
+    if (unary != null) {
         advanceLexer()
-        codeExprPrec(false, precedence)
+        codeExprPrec(false, unary.precedence)
         expr = expr.wrap(Kind.UNARY)
     } else {
         codePrimary(atomic)
@@ -96,22 +98,14 @@ internal fun Parser.codeExprPrec(atomic: Boolean, minPrec: Int): Unit = nested {
             continue
         }
 
-        val precedence = when (tokenType) {
-            Kind.STAR, Kind.SLASH -> 6
-            Kind.PLUS, Kind.MINUS -> 5
-            Kind.EQ_EQ, Kind.EXCL_EQ, Kind.LT, Kind.LT_EQ, Kind.GT, Kind.GT_EQ, Kind.IN, Kind.NOT -> 4
-            Kind.AND -> 3
-            Kind.OR -> 2
-            Kind.EQ, Kind.PLUS_EQ, Kind.HYPH_EQ, Kind.STAR_EQ, Kind.SLASH_EQ -> 1
-            else -> break
-        }
-        if (precedence < minPrec) break
-        if (eatIf(Kind.NOT) && !at(Kind.IN)) {
+        val op = BINARY_OPERATORS[tokenType] ?: break
+        if (op.precedence < minPrec) break
+        advanceLexer()
+        if (op == BinaryOperator.NotIn && !eatIf(Kind.IN)) {
             expected("keyword 'in'")
             break
         }
-        advanceLexer()
-        codeExprPrec(false, if (precedence == 1) precedence else precedence + 1)
+        codeExprPrec(false, if (op.rightAssociative) op.precedence else op.precedence + 1)
         expr = expr.wrap(Kind.BINARY)
     }
     expr.drop()

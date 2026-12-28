@@ -4,8 +4,10 @@ import com.intellij.extapi.psi.PsiFileBase
 import com.intellij.psi.FileViewProvider
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.IFileElementType
+import com.intellij.psi.tree.ILeafElementType
 import dev.thynanami.idea.typst.TypstFileType
 import dev.thynanami.idea.typst.TypstLanguage
+import dev.thynanami.idea.typst.psi.tree.createTypstLeaf
 
 internal val TYPST_FILE = IFileElementType(TypstLanguage)
 
@@ -15,7 +17,9 @@ class TypstFile(viewProvider: FileViewProvider) : PsiFileBase(viewProvider, Typs
 
 class SyntaxElementType(constantName: String) : IElementType(syntaxKindName(constantName), TypstLanguage)
 
-class SyntaxTokenType(debugName: String) : IElementType(debugName, TypstLanguage)
+class SyntaxTokenType(debugName: String) : IElementType(debugName, TypstLanguage), ILeafElementType {
+    override fun createLeafNode(leafText: CharSequence) = createTypstLeaf(leafText)
+}
 
 private fun syntaxKindName(constantName: String) =
     constantName.lowercase().split('_').joinToString("") { it.replaceFirstChar(Char::uppercaseChar) }
