@@ -1,14 +1,17 @@
 package dev.thynanami.idea.typst.psi
 
 // Additional MathClass::Alphabetic characters not already alphabetic in Unicode.
-internal fun isMathAlphabetic(cp: Int) = when (cp) {
+internal fun isMathAlphabetic(codePoint: Int) = when (codePoint) {
     0x608, 0x2118, 0x1D6C1, 0x1D6DB, 0x1D6FB, 0x1D715, 0x1D735, 0x1D74F,
     0x1D76F, 0x1D789, 0x1D7A9, 0x1D7C3 -> true
     else -> false
 }
 
-internal fun isRustWhitespace(cp: Int) = cp in 9..13 || cp == 0x85 || Character.isSpaceChar(cp)
-internal fun isNewline(cp: Int) = cp in 10..13 || cp == 0x85 || cp == 0x2028 || cp == 0x2029
+internal fun isRustWhitespace(codePoint: Int) =
+    codePoint in 9..13 || codePoint == 0x85 || Character.isSpaceChar(codePoint)
+
+internal fun isNewline(codePoint: Int) =
+    codePoint in 10..13 || codePoint == 0x85 || codePoint == 0x2028 || codePoint == 0x2029
 
 internal fun CharSequence.hasNewlines(start: Int, end: Int, required: Int = 1): Boolean {
     var count = 0
@@ -27,21 +30,21 @@ private fun CharSequence.column(offset: Int): Int {
     var i = offset
     var count = 0
     while (i > 0) {
-        val c = Character.codePointBefore(this, i)
-        if (isNewline(c)) break
-        i -= Character.charCount(c)
+        val codePoint = Character.codePointBefore(this, i)
+        if (isNewline(codePoint)) break
+        i -= Character.charCount(codePoint)
         count++
     }
     return count
 }
 
 // Unicode 18 additions in Rust 1.101 missing from JBR 25.
-internal fun isRustNumeric(cp: Int) = when (cp) {
+internal fun isRustNumeric(codePoint: Int) = when (codePoint) {
     in 0x11DE0..0x11DE9, 0x1246F, in 0x12475..0x1247F, in 0x12550..0x12686, in 0x16FF4..0x16FF6 -> true
-    else -> Character.getType(cp) in Character.DECIMAL_DIGIT_NUMBER.toInt()..Character.OTHER_NUMBER.toInt()
+    else -> Character.getType(codePoint) in Character.DECIMAL_DIGIT_NUMBER.toInt()..Character.OTHER_NUMBER.toInt()
 }
 
-internal fun isRustAlphabetic(cp: Int) = Character.isAlphabetic(cp) || when (cp) {
+internal fun isRustAlphabetic(codePoint: Int) = Character.isAlphabetic(codePoint) || when (codePoint) {
     0x558, in 0x58B..0x58C, in 0x5C8..0x5C9, 0x88F, 0xC5C, 0xCDC, 0x208F, in 0x209D..0x209F,
     in 0xA7CE..0xA7CF, 0xA7D2, 0xA7D4, 0xA7DD, 0xA7E2, 0xA7F1, in 0xAB6C..0xAB6D,
     in 0x107BB..0x107BF, in 0x10940..0x10959, in 0x10EC5..0x10EC7, in 0x10ECB..0x10ECD,
@@ -56,4 +59,4 @@ internal fun isRustAlphabetic(cp: Int) = Character.isAlphabetic(cp) || when (cp)
     else -> false
 }
 
-internal fun isRustAlphanumeric(cp: Int) = isRustAlphabetic(cp) || isRustNumeric(cp)
+internal fun isRustAlphanumeric(codePoint: Int) = isRustAlphabetic(codePoint) || isRustNumeric(codePoint)

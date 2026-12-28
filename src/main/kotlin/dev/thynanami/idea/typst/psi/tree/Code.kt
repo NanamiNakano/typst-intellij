@@ -5,17 +5,17 @@ import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 val PsiCodeBlock.body: PsiCode get() = code
-val PsiCode.exprs: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
+val PsiCode.expressions: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
 val PsiContentBlock.body: PsiMarkup get() = markup
 
 val PsiArray.items: Sequence<PsiElement> get() = childElements.filter { it is PsiExpr || it is PsiSpread }
 val PsiDict.items: Sequence<PsiElement> get() = childElements.filter { it is PsiNamed || it is PsiKeyed || it is PsiSpread }
 
 val PsiNamed.name: PsiIdent? get() = firstChild as? PsiIdent
-val PsiNamed.expr: PsiExpr? get() = expressionAfter(Kind.COLON)
+val PsiNamed.expression: PsiExpr? get() = expressionAfter(Kind.COLON)
 
 val PsiKeyed.key: PsiExpr? get() = firstChild as? PsiExpr
-val PsiKeyed.expr: PsiExpr? get() = after(Kind.COLON) as? PsiExpr
+val PsiKeyed.expression: PsiExpr? get() = after(Kind.COLON) as? PsiExpr
 
 val PsiFieldAccess.target: PsiExpr? get() = firstChild as? PsiExpr
 val PsiFieldAccess.field: PsiIdent? get() = lastChild as? PsiIdent

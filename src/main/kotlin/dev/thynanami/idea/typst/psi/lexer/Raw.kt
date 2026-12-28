@@ -7,9 +7,9 @@ import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal fun CharSequence.splitRaw(start: Int, end: Int, emit: (Int, IElementType) -> Unit) {
     var previous = start
-    fun push(pos: Int, kind: IElementType) {
-        if (pos > previous) emit(pos, kind)
-        previous = pos
+    fun push(position: Int, kind: IElementType) {
+        if (position > previous) emit(position, kind)
+        previous = position
     }
 
     var body = start + 1
@@ -23,8 +23,8 @@ internal fun CharSequence.splitRaw(start: Int, end: Int, emit: (Int, IElementTyp
             push(to, Kind.TEXT)
         }
     } else {
-        if (body < close && isIdStart(Character.codePointAt(this, body))) {
-            body = identEnd(body, close)
+        if (body < close && isIdentifierStart(Character.codePointAt(this, body))) {
+            body = identifierEnd(body, close)
             push(body, Kind.RAW_LANG)
         }
         var dedent = Int.MAX_VALUE

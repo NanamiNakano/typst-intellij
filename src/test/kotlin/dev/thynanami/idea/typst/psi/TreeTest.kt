@@ -8,13 +8,13 @@ import dev.thynanami.idea.typst.psi.tree.*
 class TreeTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
     override fun getTestDataPath() = Suite.path
 
-    private fun expression(source: String) = (parseFile("tree", source) as TypstFile).markup.exprs.single()
+    private fun expression(source: String) = (parseFile("tree", source) as TypstFile).markup.expressions.single()
 
     fun testNestedBindings() {
         val binding = expression("#let f((x, _, key: y), z: fallback, ..rest) = x") as PsiLetBinding
         assertEquals("f", binding.bindings.single().text)
-        val params = checkNotNull(binding.closure).params
-        assertEquals(listOf("x", "y", "z", "rest"), params.bindings.map { it.text })
+        val parameters = checkNotNull(binding.closure).params
+        assertEquals(listOf("x", "y", "z", "rest"), parameters.bindings.map { it.text })
 
         val loop = expression("#for (i, value) in xs [#value]") as PsiForLoop
         assertEquals(listOf("i", "value"), loop.bindings.map { it.text })
@@ -22,7 +22,7 @@ class TreeTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
         val call = expression("#f(width: x)") as PsiFuncCall
         val argument = call.args.items.single() as PsiNamed
         assertNull(argument.pattern)
-        assertEquals("x", argument.expr?.text)
+        assertEquals("x", argument.expression?.text)
     }
 
     fun testImportNames() {
@@ -47,12 +47,12 @@ class TreeTest : ParsingTestCase("", "typ", TypstParserDefinition()) {
 
     fun testMissingOperands() {
         val code = expression("#{x +}") as PsiCodeBlock
-        val binary = code.body.exprs.single() as PsiBinary
+        val binary = code.body.expressions.single() as PsiBinary
         assertEquals("x", binary.left?.text)
         assertNull(binary.right)
 
         val equation = expression("\$x^_1\$") as PsiEquation
-        val attach = equation.body.exprs.single() as PsiMathAttach
+        val attach = equation.body.expressions.single() as PsiMathAttach
         assertNull(attach.top)
         assertEquals("1", attach.bottom?.text)
     }

@@ -8,13 +8,13 @@ internal const val MAX_DEPTH = 256
 internal fun IElementType?.isTerminator() = this == null || this == Kind.SEMICOLON || CODE_END.contains(this)
 
 internal enum class AtNewline {
-    Continue, Stop, ContextualContinue, StopParBreak, RequireColumn;
+    Continue, Stop, ContextualContinue, StopAtParagraphBreak, RequireColumn;
 
-    inline fun stopAt(kind: IElementType, parbreak: Boolean, indented: () -> Boolean) = when (this) {
+    inline fun stopAt(kind: IElementType, paragraphBreak: Boolean, indented: () -> Boolean) = when (this) {
         Continue -> false
         Stop -> true
         ContextualContinue -> kind != Kind.ELSE && kind != Kind.DOT
-        StopParBreak -> parbreak
+        StopAtParagraphBreak -> paragraphBreak
         RequireColumn -> !indented()
     }
 }

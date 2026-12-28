@@ -8,7 +8,7 @@ val PsiEquation.body: PsiMath get() = math
 val PsiEquation.isBlock: Boolean
     get() = firstChild?.nextSibling is PsiWhiteSpace && lastChild?.prevSibling is PsiWhiteSpace
 
-val PsiMath.exprs: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
+val PsiMath.expressions: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
 val PsiMath.isParenthesized: Boolean
     get() = firstChild?.syntaxKind == Kind.LEFT_PAREN && lastChild?.syntaxKind == Kind.RIGHT_PAREN
 
@@ -16,7 +16,7 @@ val PsiMathFieldAccess.target: PsiExpr? get() = firstChild as? PsiExpr
 val PsiMathFieldAccess.field: PsiMathIdent? get() = lastChild as? PsiMathIdent
 
 val PsiMathCall.callee: PsiExpr? get() = firstChild as? PsiExpr
-val PsiMathCall.args: PsiMathArgs get() = mathArgs
+val PsiMathCall.arguments: PsiMathArgs get() = mathArgs
 
 val PsiMathDelimited.open: PsiExpr? get() = firstChild as? PsiExpr
 val PsiMathDelimited.body: PsiMath get() = math

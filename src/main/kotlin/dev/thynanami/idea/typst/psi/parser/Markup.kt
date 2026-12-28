@@ -14,17 +14,17 @@ internal fun Parser.markup(
     topLevel: Boolean = false,
 ) {
     val start = currentOffset
-    val m = mark()
-    markupExprs(atStart, stop, topLevel)
-    m.done(Kind.MARKUP)
+    val markup = mark()
+    markupExpressions(atStart, stop, topLevel)
+    markup.done(Kind.MARKUP)
     // Empty list items and headings retain the space after their marker.
     if (wrapTrivia || start == currentOffset) {
         val right = if (wrapTrivia) WhitespacesBinders.GREEDY_RIGHT_BINDER else null
-        m.setCustomEdgeTokenBinders(WhitespacesBinders.GREEDY_LEFT_BINDER, right)
+        markup.setCustomEdgeTokenBinders(WhitespacesBinders.GREEDY_LEFT_BINDER, right)
     }
 }
 
-private fun Parser.markupExprs(atStart: Boolean, stop: IElementType?, topLevel: Boolean) {
+private fun Parser.markupExpressions(atStart: Boolean, stop: IElementType?, topLevel: Boolean) {
     if (depth >= MAX_DEPTH) {
         val end = if (stop == null) TokenSet.create(Kind.RIGHT_BRACKET) else TokenSet.create(Kind.RIGHT_BRACKET, stop)
         return depthError(end)
@@ -45,7 +45,7 @@ private fun Parser.markupExprs(atStart: Boolean, stop: IElementType?, topLevel: 
                 }
                 Kind.TEXT, Kind.LINEBREAK, Kind.ESCAPE, Kind.SHORTHAND, Kind.SMART_QUOTE, Kind.LINK, Kind.LABEL -> advanceLexer()
                 Kind.RAW_DELIM -> raw()
-                Kind.HASH -> embeddedCodeExpr()
+                Kind.HASH -> embeddedCodeExpression()
                 Kind.DOLLAR -> equation()
                 Kind.STAR -> emphasis(Kind.STAR, Kind.STRONG)
                 Kind.UNDERSCORE -> emphasis(Kind.UNDERSCORE, Kind.EMPH)
@@ -62,28 +62,28 @@ private fun Parser.markupExprs(atStart: Boolean, stop: IElementType?, topLevel: 
 }
 
 private fun Parser.emphasis(delimiter: IElementType, kind: IElementType) {
-    val m = mark()
+    val emphasis = mark()
     advanceLexer()
-    withNlMode(AtNewline.StopParBreak) {
+    withNewlineMode(AtNewline.StopAtParagraphBreak) {
         markup(atStart = false, stop = delimiter, wrapTrivia = true)
         expect(delimiter)
     }
-    m.done(kind)
+    emphasis.done(kind)
 }
 
 private fun Parser.heading() {
-    val m = mark()
+    val heading = mark()
     advanceLexer()
-    withNlMode(AtNewline.Stop) { markup(atStart = false, stop = Kind.LABEL) }
-    m.done(Kind.HEADING)
+    withNewlineMode(AtNewline.Stop) { markup(atStart = false, stop = Kind.LABEL) }
+    heading.done(Kind.HEADING)
 }
 
 private fun Parser.listItem(marker: IElementType) {
-    val m = mark()
-    withNlMode(AtNewline.RequireColumn) {
+    val item = mark()
+    withNewlineMode(AtNewline.RequireColumn) {
         advanceLexer()
         if (marker == Kind.TERM_MARKER) {
-            withNlMode(AtNewline.Stop) { markup(atStart = false, stop = Kind.COLON) }
+            withNewlineMode(AtNewline.Stop) { markup(atStart = false, stop = Kind.COLON) }
             expect(Kind.COLON)
         }
         markup(atStart = true)
@@ -93,31 +93,31 @@ private fun Parser.listItem(marker: IElementType) {
         Kind.ENUM_MARKER -> Kind.ENUM_ITEM
         else -> Kind.TERM_ITEM
     }
-    m.done(kind)
+    item.done(kind)
 }
 
 private fun Parser.reference() {
-    val m = mark()
+    val reference = mark()
     advanceLexer()
     if (directlyAt(Kind.LEFT_BRACKET)) contentBlock()
-    m.done(Kind.REF)
+    reference.done(Kind.REF)
 }
 
 internal fun Parser.contentBlock() {
-    val m = mark()
+    val block = mark()
     advanceLexer()
-    withNlMode(AtNewline.Continue) {
+    withNewlineMode(AtNewline.Continue) {
         markup(atStart = true, wrapTrivia = true)
         expect(Kind.RIGHT_BRACKET)
     }
-    m.done(Kind.CONTENT_BLOCK)
+    block.done(Kind.CONTENT_BLOCK)
 }
 
 internal fun Parser.raw() {
-    val m = mark()
+    val raw = mark()
     advanceLexer()
     eatIf(Kind.RAW_LANG)
     while (at(Kind.RAW_TRIMMED) || at(Kind.TEXT)) advanceLexer()
     expect(Kind.RAW_DELIM)
-    m.done(Kind.RAW)
+    raw.done(Kind.RAW)
 }

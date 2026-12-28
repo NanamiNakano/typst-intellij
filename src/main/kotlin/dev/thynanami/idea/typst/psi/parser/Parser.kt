@@ -40,7 +40,7 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
     // Newlines in whitespace count, those inside comments do not.
     private var triviaIndex = -1
     private var newline = false
-    private var parbreak = false
+    private var paragraphBreak = false
 
     fun hadNewline(): Boolean {
         delegate.tokenType // Finish skipping pending whitespace and comments.
@@ -48,12 +48,12 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
         if (index == triviaIndex) return newline
         triviaIndex = index
         newline = false
-        parbreak = false
+        paragraphBreak = false
         var i = -1
         while (TRIVIA.contains(rawLookup(i))) {
             when (rawLookup(i)) {
                 Kind.PARBREAK -> {
-                    parbreak = true
+                    paragraphBreak = true
                     newline = true
                     break
                 }
@@ -69,15 +69,15 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
     override fun getTokenType(): IElementType? {
         val kind = delegate.tokenType ?: return null
         if (mode == AtNewline.Continue || !hadNewline() || currentOffset == modeStart) return kind
-        val stop = mode.stopAt(kind, parbreak) { originalText.isIndented(currentOffset, modeStart) }
+        val stop = mode.stopAt(kind, paragraphBreak) { originalText.isIndented(currentOffset, modeStart) }
         return if (stop) null else kind
     }
 
     override fun eof() = tokenType == null
 
-    inline fun <R> withNlMode(next: AtNewline, body: () -> R): R {
-        val prev = mode
-        val prevStart = modeStart
+    inline fun <R> withNewlineMode(next: AtNewline, body: () -> R): R {
+        val previousMode = mode
+        val previousModeStart = modeStart
         mode = next
         modeStart = when (next) {
             AtNewline.ContextualContinue, AtNewline.RequireColumn -> currentOffset
@@ -86,8 +86,8 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
         try {
             return body()
         } finally {
-            mode = prev
-            modeStart = prevStart
+            mode = previousMode
+            modeStart = previousModeStart
         }
     }
 
@@ -120,9 +120,9 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
 
     fun unexpected(message: String = "Unexpected ${delegate.tokenType ?: "end of input"}") {
         if (delegate.eof()) return error(message)
-        val m = mark()
+        val marker = mark()
         if (delegate.tokenType == Kind.RAW_DELIM) raw() else advanceLexer()
-        m.error(message)
+        marker.error(message)
     }
 
     inline fun nested(body: () -> Unit) {
@@ -137,7 +137,7 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
 
     fun depthError(stop: TokenSet? = null) {
         if (eof()) return error("Maximum parsing depth exceeded")
-        val m = mark()
+        val marker = mark()
         var balance = 0
         do {
             when (tokenType) {
@@ -146,7 +146,7 @@ internal class Parser(builder: PsiBuilder) : PsiBuilderAdapter(builder) {
             }
             advanceLexer()
         } while (!eof() && (balance > 0 || stop != null && !at(stop)))
-        m.error("Maximum parsing depth exceeded")
+        marker.error("Maximum parsing depth exceeded")
     }
 }
 

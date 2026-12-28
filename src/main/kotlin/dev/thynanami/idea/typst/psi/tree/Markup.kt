@@ -4,7 +4,7 @@ import com.intellij.psi.PsiWhiteSpace
 import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-val PsiMarkup.exprs: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
+val PsiMarkup.expressions: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
 
 val PsiWhiteSpace.isParagraphBreak: Boolean
     get() = parent is PsiMarkup && node.chars.hasNewlines(0, textLength, 2)
@@ -13,7 +13,7 @@ val PsiStrong.body: PsiMarkup get() = markup
 val PsiEmph.body: PsiMarkup get() = markup
 
 val PsiRaw.lines: Sequence<PsiText> get() = childElements.filterIsInstance<PsiText>()
-val PsiRaw.lang: PsiRawLang? get() = if (hasFence) firstChild.nextSibling as? PsiRawLang else null
+val PsiRaw.languageTag: PsiRawLang? get() = if (hasFence) firstChild.nextSibling as? PsiRawLang else null
 val PsiRaw.isBlock: Boolean
     get() = hasFence && childElements.any { it.syntaxKind == Kind.RAW_TRIMMED && it.node.chars.hasNewlines(0, it.textLength) }
 

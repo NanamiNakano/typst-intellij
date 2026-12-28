@@ -6,7 +6,7 @@ import com.intellij.openapi.editor.colors.TextAttributesKey
 import com.intellij.openapi.fileTypes.SingleLazyInstanceSyntaxHighlighterFactory
 import com.intellij.openapi.fileTypes.SyntaxHighlighterBase
 import com.intellij.psi.tree.IElementType
-import dev.thynanami.idea.typst.psi.BINARY_OP
+import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
 import dev.thynanami.idea.typst.psi.COMMENTS
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.lexer.FUNCTION
@@ -67,7 +67,7 @@ internal fun tokenTag(kind: IElementType): Tag? = when (kind) {
     Kind.DOLLAR -> Tag.MathDelimiter
     Kind.MATH_ALIGN_POINT, Kind.MATH_PRIMES, Kind.HAT, Kind.ROOT -> Tag.MathOperator
     Kind.BOOL, in KEYWORD -> Tag.Keyword
-    in BINARY_OP if kind != Kind.STAR && kind != Kind.SLASH -> Tag.Operator
+    in BINARY_OPERATOR if kind != Kind.STAR && kind != Kind.SLASH -> Tag.Operator
     Kind.DOTS, Kind.ARROW -> Tag.Operator
     Kind.INT, Kind.FLOAT, Kind.NUMERIC -> Tag.Number
     Kind.STR -> Tag.String

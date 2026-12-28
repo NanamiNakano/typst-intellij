@@ -20,15 +20,15 @@ internal val KEYWORD = TokenSet.create(
 )
 
 // crates/typst-syntax/src/set.rs
-internal val STMT = TokenSet.create(Kind.LET, Kind.SET, Kind.SHOW, Kind.IMPORT, Kind.INCLUDE, Kind.RETURN)
+internal val STATEMENT = TokenSet.create(Kind.LET, Kind.SET, Kind.SHOW, Kind.IMPORT, Kind.INCLUDE, Kind.RETURN)
 
-internal val MATH_EXPR = TokenSet.create(
+internal val MATH_EXPRESSION = TokenSet.create(
     Kind.HASH, Kind.MATH_IDENT, Kind.MATH_FIELD_ACCESS, Kind.DOT, Kind.COMMA, Kind.SEMICOLON,
     Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_PAREN, Kind.RIGHT_PAREN, Kind.MATH_TEXT, Kind.MATH_SHORTHAND,
     Kind.LINEBREAK, Kind.MATH_ALIGN_POINT, Kind.MATH_PRIMES, Kind.ESCAPE, Kind.STR, Kind.ROOT, Kind.BANG,
 )
 
-internal val ATOMIC_CODE_EXPR = TokenSet.orSet(
+internal val ATOMIC_CODE_EXPRESSION = TokenSet.orSet(
     LITERAL,
     TokenSet.create(
         Kind.LEFT_BRACE, Kind.LEFT_BRACKET, Kind.LEFT_PAREN, Kind.DOLLAR, Kind.LET, Kind.SET, Kind.SHOW, Kind.CONTEXT,
@@ -37,17 +37,17 @@ internal val ATOMIC_CODE_EXPR = TokenSet.orSet(
     ),
 )
 
-internal val UNARY_OP = TokenSet.create(Kind.PLUS, Kind.MINUS, Kind.NOT)
-internal val BINARY_OP = TokenSet.create(
+internal val UNARY_OPERATOR = TokenSet.create(Kind.PLUS, Kind.MINUS, Kind.NOT)
+internal val BINARY_OPERATOR = TokenSet.create(
     Kind.PLUS, Kind.MINUS, Kind.STAR, Kind.SLASH, Kind.EQ_EQ, Kind.EXCL_EQ, Kind.LT, Kind.LT_EQ, Kind.GT, Kind.GT_EQ,
     Kind.IN, Kind.AND, Kind.OR, Kind.EQ, Kind.PLUS_EQ, Kind.HYPH_EQ, Kind.STAR_EQ, Kind.SLASH_EQ,
 )
 
-internal val CODE_EXPR = TokenSet.orSet(ATOMIC_CODE_EXPR, UNARY_OP, TokenSet.create(Kind.UNDERSCORE))
-internal val ARRAY_OR_DICT_ITEM = TokenSet.orSet(CODE_EXPR, TokenSet.create(Kind.DOTS))
-internal val ARG = ARRAY_OR_DICT_ITEM
+internal val CODE_EXPRESSION = TokenSet.orSet(ATOMIC_CODE_EXPRESSION, UNARY_OPERATOR, TokenSet.create(Kind.UNDERSCORE))
+internal val ARRAY_OR_DICTIONARY_ITEM = TokenSet.orSet(CODE_EXPRESSION, TokenSet.create(Kind.DOTS))
+internal val ARGUMENT = ARRAY_OR_DICTIONARY_ITEM
 
-internal val PATTERN_LEAF = ATOMIC_CODE_EXPR
+internal val PATTERN_LEAF = ATOMIC_CODE_EXPRESSION
 internal val PATTERN = TokenSet.orSet(PATTERN_LEAF, TokenSet.create(Kind.UNDERSCORE))
-internal val PARAM = TokenSet.orSet(PATTERN, TokenSet.create(Kind.DOTS))
-internal val DESTRUCTURING_ITEM = PARAM
+internal val PARAMETER = TokenSet.orSet(PATTERN, TokenSet.create(Kind.DOTS))
+internal val DESTRUCTURING_ITEM = PARAMETER

@@ -2,8 +2,8 @@ package dev.thynanami.idea.typst.psi.tree
 
 import com.intellij.psi.PsiElement
 import dev.thynanami.idea.typst.psi.*
-import dev.thynanami.idea.typst.psi.lexer.identEnd
-import dev.thynanami.idea.typst.psi.lexer.isIdStart
+import dev.thynanami.idea.typst.psi.lexer.identifierEnd
+import dev.thynanami.idea.typst.psi.lexer.isIdentifierStart
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 interface PsiImportItem : PsiElement
@@ -18,8 +18,8 @@ private val PsiModuleImport.bindingSource: PsiExpr?
         // An unfinished `as` still suppresses the implicit name.
         if (node.findChildByType(Kind.AS) != null) return alias
         if (node.findChildByType(Kind.COLON) != null) return null
-        val expr = source
-        return if (expr is PsiFieldAccess) expr.field else expr
+        val expression = source
+        return if (expression is PsiFieldAccess) expression.field else expression
     }
 
 val PsiModuleImport.boundIdentifier: PsiIdent? get() = bindingSource as? PsiIdent
@@ -33,19 +33,20 @@ val PsiModuleImport.boundName: String?
 private fun String.importName(): String? {
     if (!startsWith('@')) {
         val file = trimEnd('/').substringAfterLast('/')
-        return file.substringBeforeLast('.').takeIf { it.isIdent() }
+        return file.substringBeforeLast('.').takeIf { it.isIdentifier() }
     }
 
     // @namespace/name:major.minor.patch
     val namespace = substringBefore('/', "").drop(1)
     val name = substringAfter('/').substringBefore(':', "")
     val version = substringAfter(':', "").split('.')
-    if (!namespace.isIdent() || !name.isIdent()) return null
+    if (!namespace.isIdentifier() || !name.isIdentifier()) return null
     if (version.size != 3 || version.any { it.toUIntOrNull() == null }) return null
     return name
 }
 
-private fun String.isIdent() = isNotEmpty() && isIdStart(codePointAt(0)) && identEnd(0, length) == length
+private fun String.isIdentifier() =
+    isNotEmpty() && isIdentifierStart(codePointAt(0)) && identifierEnd(0, length) == length
 
 val PsiImportItems.items: Sequence<PsiImportItem> get() = childElements.filterIsInstance<PsiImportItem>()
 val PsiImportItemPath.segments: Sequence<PsiIdent> get() = childElements.filterIsInstance<PsiIdent>()

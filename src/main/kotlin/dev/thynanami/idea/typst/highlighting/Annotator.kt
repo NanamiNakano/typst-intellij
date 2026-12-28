@@ -51,22 +51,22 @@ private fun contextualTokenTag(token: PsiElement): Tag? = when (token.syntaxKind
 private val PsiElement.isFollowedByColon: Boolean get() = nextSignificantSibling?.syntaxKind == Kind.COLON
 
 private fun PsiIdent.isShowFunction(): Boolean {
-    var expr: PsiElement = this
-    while (expr.parent is PsiFieldAccess) expr = expr.parent
-    val rule = expr.parent as? PsiShowRule ?: return false
-    if (expr === rule.selector) {
-        if (expr is PsiFieldAccess && expr.field !== this) return false
-        return expr.isFollowedByColon
+    var expression: PsiElement = this
+    while (expression.parent is PsiFieldAccess) expression = expression.parent
+    val rule = expression.parent as? PsiShowRule ?: return false
+    if (expression === rule.selector) {
+        if (expression is PsiFieldAccess && expression.field !== this) return false
+        return expression.isFollowedByColon
     }
-    if (expr !== rule.transform) return false
-    while (expr is PsiFieldAccess) expr = expr.target ?: return false
-    return expr is PsiIdent
+    if (expression !== rule.transform) return false
+    while (expression is PsiFieldAccess) expression = expression.target ?: return false
+    return expression is PsiIdent
 }
 
-private tailrec fun hashTag(expr: PsiElement?): Tag? {
-    val target = when (expr) {
-        is PsiFieldAccess -> expr.target
-        is PsiFuncCall -> expr.callee
+private tailrec fun hashTag(expression: PsiElement?): Tag? {
+    val target = when (expression) {
+        is PsiFieldAccess -> expression.target
+        is PsiFuncCall -> expression.callee
         else -> return null
     }
     return when (target) {

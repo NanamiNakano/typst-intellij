@@ -3,8 +3,10 @@ package dev.thynanami.idea.typst.psi.tree
 val PsiLabel.value: String get() = text.removeSurrounding("<", ">")
 
 private fun String.unicodeScalar(): String? {
-    val cp = toIntOrNull(16) ?: return null
-    return if (Character.isValidCodePoint(cp) && cp !in 0xD800..0xDFFF) Character.toString(cp) else null
+    val codePoint = toIntOrNull(16) ?: return null
+    return if (Character.isValidCodePoint(codePoint) && codePoint !in 0xD800..0xDFFF) {
+        Character.toString(codePoint)
+    } else null
 }
 
 val PsiStr.value: String get() = text.decodeStringLiteral()

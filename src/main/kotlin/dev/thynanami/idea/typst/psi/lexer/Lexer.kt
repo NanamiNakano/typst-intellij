@@ -49,15 +49,15 @@ internal class SyntaxLexer : LexerBase() {
 
     private fun peek(at: Int = cursor) = if (at < end) Character.codePointAt(buffer, at) else -1
 
-    private fun eatIf(c: Char): Boolean {
-        if (cursor >= end || buffer[cursor] != c) return false
+    private fun eatIf(expected: Char): Boolean {
+        if (cursor >= end || buffer[cursor] != expected) return false
         cursor++
         return true
     }
 
-    private fun eatIf(s: String): Boolean {
-        if (!buffer.startsWith(s, cursor)) return false
-        cursor += s.length
+    private fun eatIf(expected: String): Boolean {
+        if (!buffer.startsWith(expected, cursor)) return false
+        cursor += expected.length
         return true
     }
 
@@ -117,8 +117,8 @@ internal class SyntaxLexer : LexerBase() {
     private fun markup(c: Char): IElementType = when (c) {
         '\\' -> backslash()
         'h' if startsLink(start) -> link()
-        '<' if isIdContinue(peek()) -> label()
-        '@' if isIdContinue(peek()) -> refMarker()
+        '<' if isIdentifierContinue(peek()) -> label()
+        '@' if isIdentifierContinue(peek()) -> referenceMarker()
         '.' if eatIf("..") -> Kind.SHORTHAND
         '-' if (eatIf("--") || eatIf('-') || eatIf('?') || isRustNumeric(peek())) -> Kind.SHORTHAND
         '*' if !inWord() -> Kind.STAR
@@ -148,12 +148,13 @@ internal class SyntaxLexer : LexerBase() {
             val digits = cursor
             while (cursor < end && buffer[cursor].isAsciiAlphanumeric()) cursor++
             if (!eatIf('}')) return Kind.ERROR
-            val cp = try {
+            val codePoint = try {
                 Integer.parseInt(buffer, digits, cursor - 1, 16)
             } catch (_: NumberFormatException) {
                 return Kind.ERROR
             }
-            return if (Character.isValidCodePoint(cp) && cp !in 0xD800..0xDFFF) Kind.ESCAPE else Kind.ERROR
+            return if (Character.isValidCodePoint(codePoint) && codePoint !in 0xD800..0xDFFF) Kind.ESCAPE
+            else Kind.ERROR
         }
         if (cursor == end || isRustWhitespace(peek())) return Kind.LINEBREAK
         cursor += Character.charCount(peek())
@@ -199,7 +200,7 @@ internal class SyntaxLexer : LexerBase() {
         return text()
     }
 
-    private fun refMarker(): IElementType {
+    private fun referenceMarker(): IElementType {
         cursor = buffer.labelEnd(cursor, end)
         lookaheadEnd = cursor
         while (buffer[cursor - 1] in ".:") cursor--
@@ -229,7 +230,7 @@ internal class SyntaxLexer : LexerBase() {
     }
 
     private fun code(c: Char): IElementType = when (c) {
-        '<' if isIdContinue(peek()) -> label()
+        '<' if isIdentifierContinue(peek()) -> label()
         in '0'..'9' -> number(c)
         '.' if cursor < end && buffer[cursor] in '0'..'9' -> number(c)
         '"' -> string()
@@ -260,10 +261,10 @@ internal class SyntaxLexer : LexerBase() {
         '=' -> Kind.EQ
         '<' -> Kind.LT
         '>' -> Kind.GT
-        else -> if (isIdStart(peek(start))) ident() else invalidCharInCode(c)
+        else -> if (isIdentifierStart(peek(start))) identifier() else invalidCharacterInCode(c)
     }
 
-    private fun invalidCharInCode(c: Char): IElementType {
+    private fun invalidCharacterInCode(c: Char): IElementType {
         if (start == 0 || buffer[start - 1] != '#') {
             when (c) {
                 '&', '|' -> eatIf(c)
@@ -273,8 +274,8 @@ internal class SyntaxLexer : LexerBase() {
         return Kind.ERROR
     }
 
-    private fun ident(): IElementType {
-        cursor = buffer.identEnd(cursor, end)
+    private fun identifier(): IElementType {
+        cursor = buffer.identifierEnd(cursor, end)
         if (cursor == start + 1) return if (buffer[start] == '_') Kind.UNDERSCORE else Kind.IDENT
         if (start > 0 && buffer[start - 1] == '@') return Kind.IDENT
         if (start > 0 && buffer[start - 1] == '.' && (start == 1 || buffer[start - 2] != '.')) return Kind.IDENT
@@ -322,7 +323,7 @@ internal class SyntaxLexer : LexerBase() {
         var valid = true
         if (base == 10) {
             if (!float && cursor < end && buffer[cursor] == '.' &&
-                !buffer.startsWith("..", cursor) && !isIdStart(peek(cursor + 1))
+                !buffer.startsWith("..", cursor) && !isIdentifierStart(peek(cursor + 1))
             ) {
                 cursor++
                 float = true
@@ -405,12 +406,13 @@ internal class SyntaxLexer : LexerBase() {
     }
 
     private fun mathText(): IElementType {
-        val cp = peek(start)
-        if (isMathIdStart(cp) && isMathIdContinue(peek())) {
-            cursor = buffer.mathIdentEnd(cursor, end)
+        val codePoint = peek(start)
+        if (isMathIdentifierStart(codePoint) && isMathIdentifierContinue(peek())) {
+            cursor = buffer.mathIdentifierEnd(cursor, end)
             return if (isSingleMathGrapheme(buffer, start, cursor)) Kind.MATH_TEXT else Kind.MATH_IDENT
         }
-        cursor = if (isRustNumeric(cp)) buffer.mathNumberEnd(cursor, end) else nextGraphemeEnd(buffer, start, end)
+        cursor = if (isRustNumeric(codePoint)) buffer.mathNumberEnd(cursor, end)
+        else nextGraphemeEnd(buffer, start, end)
         return Kind.MATH_TEXT
     }
 }

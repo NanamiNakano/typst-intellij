@@ -6,18 +6,18 @@ import com.intellij.lexer.LookAheadLexer
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
-import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPR
+import dev.thynanami.idea.typst.psi.ATOMIC_CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.AtNewline
-import dev.thynanami.idea.typst.psi.BINARY_OP
-import dev.thynanami.idea.typst.psi.CODE_EXPR
+import dev.thynanami.idea.typst.psi.BINARY_OPERATOR
+import dev.thynanami.idea.typst.psi.CODE_EXPRESSION
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PATTERN
 import dev.thynanami.idea.typst.psi.PATTERN_LEAF
-import dev.thynanami.idea.typst.psi.STMT
+import dev.thynanami.idea.typst.psi.STATEMENT
 import dev.thynanami.idea.typst.psi.SyntaxTokenType
 import dev.thynanami.idea.typst.psi.TRIVIA
-import dev.thynanami.idea.typst.psi.UNARY_OP
+import dev.thynanami.idea.typst.psi.UNARY_OPERATOR
 import dev.thynanami.idea.typst.psi.hasNewlines
 import dev.thynanami.idea.typst.psi.isIndented
 import dev.thynanami.idea.typst.psi.isTerminator
@@ -32,7 +32,7 @@ private val CODE_DELIMITERS = TokenSet.create(
     Kind.LEFT_PAREN, Kind.RIGHT_PAREN, Kind.LEFT_BRACE, Kind.RIGHT_BRACE, Kind.LEFT_BRACKET, Kind.RIGHT_BRACKET,
 )
 private val HASH_TARGETS = TokenSet.andNot(
-    ATOMIC_CODE_EXPR, TokenSet.create(Kind.LABEL, Kind.DOLLAR, Kind.RAW, Kind.RAW_DELIM),
+    ATOMIC_CODE_EXPRESSION, TokenSet.create(Kind.LABEL, Kind.DOLLAR, Kind.RAW, Kind.RAW_DELIM),
 )
 
 // DelegateLexer uses LexerBase positions, which retain the restart distance of each token.
@@ -48,7 +48,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
     private var committed = 0
     private var lastEnd = 0
     private var newline = false
-    private var parbreak = false
+    private var paragraphBreak = false
 
     override fun getBufferSequence() = source
 
@@ -96,7 +96,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         committed = cacheSize
         lastEnd = end
         newline = false
-        parbreak = false
+        paragraphBreak = false
     }
 
     private inline fun scoped(body: () -> Unit) {
@@ -128,7 +128,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             skipTrivia()
             val kind = input.tokenType ?: break
             if (kind == stop || kind == Kind.RIGHT_BRACKET && brackets == 0) break
-            if (newline && mode.stopAt(kind, parbreak) { source.isIndented(input.tokenStart, listMarker) }) break
+            if (newline && mode.stopAt(kind, paragraphBreak) { source.isIndented(input.tokenStart, listMarker) }) break
             val lineStart = first || newline
             first = false
             when (kind) {
@@ -148,8 +148,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 }
                 Kind.STAR, Kind.UNDERSCORE -> {
                     take()
-                    markup(false, AtNewline.StopParBreak, kind)
-                    if (!parbreak && input.tokenType == kind) take()
+                    markup(false, AtNewline.StopAtParagraphBreak, kind)
+                    if (!paragraphBreak && input.tokenType == kind) take()
                 }
                 Kind.HEADING_MARKER -> {
                     take()
@@ -173,20 +173,20 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
     private fun equation(outer: Int) = scoped {
         take(MATH)
         val calls = ArrayDeque<Boolean>()
-        var ident = false
-        var argStart = false
+        var afterIdentifier = false
+        var atArgumentStart = false
         var needsOperand = false
         while (input.tokenType != null) {
             val kind = input.tokenType
             if (TRIVIA.contains(kind)) {
-                ident = false
+                afterIdentifier = false
                 take()
                 continue
             }
-            if (argStart) {
-                argStart = false
-                if (mathArgPrefix()) {
-                    ident = false
+            if (atArgumentStart) {
+                atArgumentStart = false
+                if (mathArgumentPrefix()) {
+                    afterIdentifier = false
                     continue
                 }
             }
@@ -197,8 +197,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                 }
                 Kind.HASH -> embedded(MATH)
                 Kind.LEFT_BRACE, Kind.LEFT_PAREN -> {
-                    argStart = ident && kind == Kind.LEFT_PAREN
-                    calls.addLast(argStart)
+                    atArgumentStart = afterIdentifier && kind == Kind.LEFT_PAREN
+                    calls.addLast(atArgumentStart)
                     take()
                 }
                 Kind.RIGHT_PAREN, Kind.RIGHT_BRACE -> {
@@ -209,28 +209,30 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                     take()
                 }
                 Kind.COMMA, Kind.SEMICOLON -> {
-                    argStart = !needsOperand && calls.lastOrNull() == true
+                    atArgumentStart = !needsOperand && calls.lastOrNull() == true
                     take()
                 }
                 Kind.MATH_IDENT -> {
                     take()
                     val text = input.bufferSequence
-                    var pos = lastEnd
-                    while (pos + 1 < bufferEnd && text[pos] == '.' && isMathIdStart(Character.codePointAt(text, pos + 1))) {
-                        addToken(pos + 1, Kind.DOT)
-                        pos = text.mathIdentEnd(pos + 1, bufferEnd)
-                        addToken(pos, Kind.MATH_IDENT)
+                    var position = lastEnd
+                    while (position + 1 < bufferEnd && text[position] == '.' &&
+                        isMathIdentifierStart(Character.codePointAt(text, position + 1))
+                    ) {
+                        addToken(position + 1, Kind.DOT)
+                        position = text.mathIdentifierEnd(position + 1, bufferEnd)
+                        addToken(position, Kind.MATH_IDENT)
                     }
-                    if (pos != lastEnd) switch(MATH, pos)
+                    if (position != lastEnd) switch(MATH, position)
                 }
                 else -> take()
             }
-            ident = kind == Kind.MATH_IDENT
+            afterIdentifier = kind == Kind.MATH_IDENT
             needsOperand = kind == Kind.ROOT || kind == Kind.SLASH || kind == Kind.HAT || kind == Kind.UNDERSCORE
         }
     }
 
-    private fun mathArgPrefix(): Boolean {
+    private fun mathArgumentPrefix(): Boolean {
         val text = input.bufferSequence
         val start = input.tokenStart
         if (text.startsWith("..", start)) {
@@ -239,8 +241,8 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             addToken(end, Kind.DOTS)
             switch(MATH, end)
         } else {
-            if (!isIdStart(Character.codePointAt(text, start))) return false
-            val colon = text.identEnd(start, bufferEnd)
+            if (!isIdentifierStart(Character.codePointAt(text, start))) return false
+            val colon = text.identifierEnd(start, bufferEnd)
             if (colon == bufferEnd || text[colon] != ':' || text.startsWith(":=", colon) || text.startsWith("::=", colon)) {
                 return false
             }
@@ -259,7 +261,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         if (TRIVIA.contains(head)) {
             accept(Kind.ERROR)
         } else {
-            val statement = STMT.contains(head)
+            val statement = STATEMENT.contains(head)
             expression(atomic = true, interpolateFields = highlighting)
             when (code()) {
                 Kind.SEMICOLON -> if (statement || adjacent) take()
@@ -275,7 +277,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         }
         switch(outer, lastEnd)
         newline = false
-        parbreak = false
+        paragraphBreak = false
     }
 
     private val adjacent get() = input.tokenStart == lastEnd
@@ -285,7 +287,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             when (input.tokenType) {
                 Kind.PARBREAK -> {
                     newline = true
-                    parbreak = true
+                    paragraphBreak = true
                 }
                 Kind.SPACE -> if (!newline) newline = source.hasNewlines(input.tokenStart, input.tokenEnd)
             }
@@ -352,13 +354,13 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         scoped {
             while (true) {
                 val head = code() ?: break
-                if (!atomic && UNARY_OP.contains(head)) {
+                if (!atomic && UNARY_OPERATOR.contains(head)) {
                     take()
                     continue
                 }
-                if (atomic || CODE_EXPR.contains(head) || head == Kind.ERROR) primary(head, atomic)
-                val params = head == Kind.IDENT || head == Kind.UNDERSCORE || head == Kind.LEFT_PAREN
-                if (!atomic && params && accept(Kind.ARROW)) continue
+                if (atomic || CODE_EXPRESSION.contains(head) || head == Kind.ERROR) primary(head, atomic)
+                val canBeParameters = head == Kind.IDENT || head == Kind.UNDERSCORE || head == Kind.LEFT_PAREN
+                if (!atomic && canBeParameters && accept(Kind.ARROW)) continue
                 while (true) {
                     val next = code() ?: return@scoped
                     when {
@@ -374,12 +376,12 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
                     }
                 }
                 if (atomic) break
-                when (val op = code()) {
+                when (val binaryOperator = code()) {
                     Kind.NOT -> {
                         take()
                         if (!accept(Kind.IN)) break
                     }
-                    else -> if (BINARY_OP.contains(op)) take() else break
+                    else -> if (BINARY_OPERATOR.contains(binaryOperator)) take() else break
                 }
             }
         }
@@ -437,7 +439,7 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
             Kind.IMPORT -> moduleImport()
             Kind.INCLUDE, Kind.RETURN -> {
                 take()
-                if (head != Kind.RETURN || CODE_EXPR.contains(code())) expression()
+                if (head != Kind.RETURN || CODE_EXPRESSION.contains(code())) expression()
             }
             else -> take()
         }
@@ -448,20 +450,21 @@ private class ModeLexer(private val input: SyntaxLexer, private val highlighting
         expression()
         if (accept(Kind.AS)) expect(Kind.IDENT)
         if (!accept(Kind.COLON) || accept(Kind.STAR)) return
-        val parens = accept(Kind.LEFT_PAREN)
+        val parenthesized = accept(Kind.LEFT_PAREN)
         // Import paths cannot nest. Even on an error the first closing delimiter ends the list.
         while (true) {
             skipTrivia()
-            if (input.tokenType.isTerminator() || newline && !parens && !allowNewlines) break
+            if (input.tokenType.isTerminator() || newline && !parenthesized && !allowNewlines) break
             take()
         }
-        if (parens && input.tokenType == Kind.RIGHT_PAREN) take()
+        if (parenthesized && input.tokenType == Kind.RIGHT_PAREN) take()
     }
 
     private fun fieldFollows(): Boolean {
         val text = input.bufferSequence
         val start = input.tokenEnd
-        if (start == bufferEnd || !isIdStart(Character.codePointAt(text, start))) return false
-        return text[start] != '_' || start + 1 < bufferEnd && isIdContinue(Character.codePointAt(text, start + 1))
+        if (start == bufferEnd || !isIdentifierStart(Character.codePointAt(text, start))) return false
+        return text[start] != '_' ||
+            start + 1 < bufferEnd && isIdentifierContinue(Character.codePointAt(text, start + 1))
     }
 }
