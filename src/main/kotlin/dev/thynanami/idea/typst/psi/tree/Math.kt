@@ -1,12 +1,11 @@
 package dev.thynanami.idea.typst.psi.tree
 
-import com.intellij.psi.PsiWhiteSpace
 import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 val PsiEquation.body: PsiMath get() = math
 val PsiEquation.isBlock: Boolean
-    get() = firstChild?.nextSibling is PsiWhiteSpace && lastChild?.prevSibling is PsiWhiteSpace
+    get() = firstChild?.nextSibling is PsiSpace && lastChild?.prevSibling is PsiSpace
 
 val PsiMath.expressions: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
 val PsiMath.isParenthesized: Boolean

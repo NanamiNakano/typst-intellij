@@ -11,7 +11,6 @@ import dev.thynanami.idea.typst.psi.STRINGS
 import dev.thynanami.idea.typst.psi.SyntaxKind
 import dev.thynanami.idea.typst.psi.TYPST_FILE
 import dev.thynanami.idea.typst.psi.TypstFile
-import dev.thynanami.idea.typst.psi.WHITESPACE
 import dev.thynanami.idea.typst.psi.lexer.TypstLexer
 
 class TypstParserDefinition : ParserDefinition {
@@ -20,8 +19,6 @@ class TypstParserDefinition : ParserDefinition {
     override fun createParser(project: Project?): PsiParser = SyntaxParser
 
     override fun getFileNodeType() = TYPST_FILE
-
-    override fun getWhitespaceTokens() = WHITESPACE
 
     override fun getCommentTokens() = COMMENTS
 

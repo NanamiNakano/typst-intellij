@@ -1,13 +1,9 @@
 package dev.thynanami.idea.typst.psi.tree
 
-import com.intellij.psi.PsiWhiteSpace
 import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 val PsiMarkup.expressions: Sequence<PsiExpr> get() = childElements.filterIsInstance<PsiExpr>()
-
-val PsiWhiteSpace.isParagraphBreak: Boolean
-    get() = parent is PsiMarkup && node.chars.hasNewlines(0, textLength, 2)
 
 val PsiStrong.body: PsiMarkup get() = markup
 val PsiEmph.body: PsiMarkup get() = markup

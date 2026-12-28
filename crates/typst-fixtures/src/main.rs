@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use typst_syntax::{LinkedNode, SyntaxKind, SyntaxNode, Tag, highlight, parse};
+use typst_syntax::{LinkedNode, SyntaxNode, Tag, highlight, parse};
 
 fn main() -> io::Result<()> {
     let args: Vec<_> = env::args_os().skip(1).map(PathBuf::from).collect();
@@ -97,15 +97,12 @@ fn highlights(node: &LinkedNode, out: &mut String, offset: &mut usize) {
     }
 }
 
-// Match IntelliJ's whitespace tokens, UTF-16 offsets and omission of zero-width nodes.
+// Match IntelliJ's UTF-16 offsets and omission of zero-width nodes.
 fn describe(node: &SyntaxNode, out: &mut String) {
     if node.is_empty() {
         return;
     }
-    match node.kind() {
-        SyntaxKind::Space | SyntaxKind::Parbreak => out.push_str("WHITE_SPACE"),
-        kind => write!(out, "{kind:?}").unwrap(),
-    }
+    write!(out, "{:?}", node.kind()).unwrap();
     if node.children().len() == 0 {
         write!(out, ":{}", node.leaf_text().encode_utf16().count()).unwrap();
     } else {

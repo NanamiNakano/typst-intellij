@@ -1,6 +1,7 @@
 package dev.thynanami.idea.typst.psi.tree
 
 import com.intellij.psi.PsiElementVisitor
+import com.intellij.psi.PsiWhiteSpace
 import com.intellij.psi.impl.source.tree.LeafPsiElement
 import com.intellij.psi.impl.source.tree.PsiCommentImpl
 import com.intellij.psi.tree.IElementType
@@ -9,6 +10,8 @@ import dev.thynanami.idea.typst.psi.PsiVisitor
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 internal fun IElementType.createTypstLeaf(text: CharSequence): LeafPsiElement = when (this) {
+    Kind.SPACE -> PsiSpace(text)
+    Kind.PARBREAK -> PsiParbreak(text)
     Kind.TEXT -> PsiText(text)
     Kind.LINEBREAK -> PsiLinebreak(text)
     Kind.ESCAPE -> PsiEscape(text)
@@ -37,6 +40,13 @@ internal fun IElementType.createTypstLeaf(text: CharSequence): LeafPsiElement = 
     Kind.SHEBANG -> PsiCommentImpl(this, text)
     else -> LeafPsiElement(this, text)
 }
+
+sealed class PsiLeafWhiteSpace(type: IElementType, text: CharSequence) : LeafPsiElement(type, text), PsiWhiteSpace {
+    override fun accept(visitor: PsiElementVisitor) = visitor.visitWhiteSpace(this)
+}
+
+class PsiSpace internal constructor(text: CharSequence) : PsiLeafWhiteSpace(Kind.SPACE, text)
+class PsiParbreak internal constructor(text: CharSequence) : PsiLeafWhiteSpace(Kind.PARBREAK, text)
 
 sealed class PsiLeafExpr(type: IElementType, text: CharSequence) : LeafPsiElement(type, text), PsiExpr {
     override fun accept(visitor: PsiElementVisitor) {

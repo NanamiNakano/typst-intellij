@@ -24,6 +24,8 @@ internal object SyntaxParser : PsiParser, LightPsiParser {
     }
 
     override fun parseLight(root: IElementType, builder: PsiBuilder) {
+        // Skip trivia without letting PsiBuilder replace Space and Parbreak with WHITE_SPACE.
+        builder.enforceCommentTokens(TRIVIA)
         val file = builder.mark()
         Parser(builder).markup(atStart = true, wrapTrivia = true, topLevel = true)
         file.done(root)

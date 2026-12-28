@@ -3,10 +3,9 @@ package dev.thynanami.idea.typst.psi
 import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
-internal val WHITESPACE: TokenSet = TokenSet.create(Kind.SPACE, Kind.PARBREAK)
 internal val COMMENTS: TokenSet = TokenSet.create(Kind.LINE_COMMENT, Kind.BLOCK_COMMENT, Kind.SHEBANG)
 internal val STRINGS: TokenSet = TokenSet.create(Kind.STR)
-internal val TRIVIA = TokenSet.orSet(WHITESPACE, COMMENTS)
+internal val TRIVIA = TokenSet.orSet(COMMENTS, TokenSet.create(Kind.SPACE, Kind.PARBREAK))
 
 // An unmatched ')' or '}' may already have been re-lexed as markup text.
 internal val CODE_END = TokenSet.create(Kind.RIGHT_BRACE, Kind.RIGHT_BRACKET, Kind.RIGHT_PAREN, Kind.TEXT)
