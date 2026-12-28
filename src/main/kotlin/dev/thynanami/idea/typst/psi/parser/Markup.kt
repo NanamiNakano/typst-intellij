@@ -4,6 +4,7 @@ import com.intellij.lang.WhitespacesBinders
 import com.intellij.psi.tree.IElementType
 import com.intellij.psi.tree.TokenSet
 import dev.thynanami.idea.typst.psi.AtNewline
+import dev.thynanami.idea.typst.psi.DeclarationType
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
@@ -44,9 +45,10 @@ private fun Parser.markupExpressions(atStart: Boolean, stop: IElementType?, topL
                     nesting--
                     convertAndEat(Kind.TEXT)
                 }
-                Kind.TEXT, Kind.LINEBREAK, Kind.ESCAPE, Kind.SHORTHAND, Kind.SMART_QUOTE, Kind.LINK, Kind.LABEL -> advanceLexer()
+                Kind.TEXT, Kind.LINEBREAK, Kind.ESCAPE, Kind.SHORTHAND, Kind.SMART_QUOTE, Kind.LINK -> advanceLexer()
+                Kind.LABEL -> convertAndEat(DeclarationType.LABEL)
                 Kind.RAW_DELIM -> raw()
-                Kind.HASH -> embeddedCodeExpression()
+                Kind.HASH -> embeddedCodeExpression(inMarkup = true)
                 Kind.DOLLAR -> equation()
                 Kind.STAR -> emphasis(Kind.STAR, Kind.STRONG)
                 Kind.UNDERSCORE -> emphasis(Kind.UNDERSCORE, Kind.EMPH)

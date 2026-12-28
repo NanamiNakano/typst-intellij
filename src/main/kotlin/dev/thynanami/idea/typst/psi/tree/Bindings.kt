@@ -31,6 +31,17 @@ val PsiNamed.pattern: PsiPattern?
 val PsiDestructuring.items: Sequence<PsiElement>
     get() = childElements.filter { it is PsiPattern || it is PsiExpr || it is PsiNamed || it is PsiSpread }
 
+val PsiNamed.destructuringSource: PsiExpr?
+    get() {
+        val pattern = parent as? PsiDestructuring ?: return null
+        return when (val owner = pattern.parent) {
+            is PsiLetBinding -> owner.initializer
+            is PsiDestructAssignment -> owner.value
+            is PsiNamed -> owner.name
+            else -> null
+        }
+    }
+
 val PsiDestructAssignment.pattern: PsiPattern? get() = firstChild as? PsiPattern
 val PsiDestructAssignment.value: PsiExpr? get() = after(Kind.EQ) as? PsiExpr
 

@@ -9,6 +9,7 @@
   elementTypeClass("code_block|content_block|args|equation|raw")="dev.thynanami.idea.typst.psi.parser.BlockElementType"
   tokenTypeFactory="dev.thynanami.idea.typst.psi.SyntaxTokenType.create"
 
+  extends="dev.thynanami.idea.typst.psi.WrapperElement"
   extends("strong|emph|raw|ref|heading|list_item|enum_item|term_item|equation")=expr
   extends("math_field_access|math_call|math_delimited|math_attach|math_frac|math_root")=expr
   extends("code_block|parenthesized|array|dict|unary|binary|field_access|func_call")=expr

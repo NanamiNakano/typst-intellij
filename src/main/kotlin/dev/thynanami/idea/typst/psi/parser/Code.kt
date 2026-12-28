@@ -7,6 +7,7 @@ import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.CODE_END
 import dev.thynanami.idea.typst.psi.CODE_EXPRESSION
+import dev.thynanami.idea.typst.psi.DeclarationType
 import dev.thynanami.idea.typst.psi.LITERAL
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PATTERN
@@ -42,7 +43,7 @@ private fun Parser.codeExpressions() {
     }
 }
 
-internal fun Parser.embeddedCodeExpression() {
+internal fun Parser.embeddedCodeExpression(inMarkup: Boolean = false) {
     advanceLexer()
     withNewlineMode(AtNewline.Stop) {
         if (eof() || !adjacent()) {
@@ -51,7 +52,11 @@ internal fun Parser.embeddedCodeExpression() {
         }
 
         val statement = at(STATEMENT)
+        val label = if (inMarkup && at(Kind.LABEL)) mark() else null
         codeExpression(atomic = true)
+        if (label != null) {
+            if (parsedKind(label) == Kind.LABEL) label.collapse(DeclarationType.LABEL) else label.drop()
+        }
 
         // A separated semicolon in math may start a new row of arguments.
         val consumedSemicolon = (statement || directlyAt(Kind.SEMICOLON)) && eatIf(Kind.SEMICOLON)
@@ -135,7 +140,8 @@ private fun Parser.codePrimary(atomic: Boolean, expression: PsiBuilder.Marker) {
             advanceLexer()
             when {
                 at(Kind.ARROW) -> {
-                    val closure = start.wrap(Kind.PARAMS)
+                    val params = if (discard) start else start.wrapDeclaration()
+                    val closure = params.wrap(Kind.PARAMS)
                     advanceLexer()
                     codeExpression()
                     closure.done(Kind.CLOSURE)
@@ -176,6 +182,11 @@ private fun Parser.codePrimary(atomic: Boolean, expression: PsiBuilder.Marker) {
     }
 }
 
+private fun PsiBuilder.Marker.wrapDeclaration(): PsiBuilder.Marker {
+    collapse(DeclarationType.IDENT)
+    return precede()
+}
+
 private fun Parser.block() {
     when (tokenType) {
         Kind.LEFT_BRACKET -> contentBlock()
@@ -205,7 +216,8 @@ private inline fun Parser.keyword(kind: IElementType, body: () -> Unit) {
 
 private fun Parser.letBinding() = keyword(Kind.LET_BINDING) {
     val binding = mark()
-    val hasIdentifier = eatIf(Kind.IDENT)
+    val hasIdentifier = at(Kind.IDENT)
+    if (hasIdentifier) convertAndEat(DeclarationType.IDENT)
     val closure = hasIdentifier && directlyAt(Kind.LEFT_PAREN)
     if (closure) parameters() else if (!hasIdentifier) pattern()
     val assigned = if (closure || !hasIdentifier) expect(Kind.EQ) else eatIf(Kind.EQ)
@@ -271,7 +283,7 @@ private fun Parser.forLoop() = keyword(Kind.FOR_LOOP) {
 
 private fun Parser.moduleImport() = keyword(Kind.MODULE_IMPORT) {
     codeExpression()
-    if (eatIf(Kind.AS)) expect(Kind.IDENT)
+    if (eatIf(Kind.AS)) importAlias()
     if (eatIf(Kind.COLON)) {
         if (at(Kind.LEFT_PAREN)) {
             withNewlineMode(AtNewline.Continue) {
@@ -285,6 +297,17 @@ private fun Parser.moduleImport() = keyword(Kind.MODULE_IMPORT) {
     }
 }
 
+private fun Parser.importAlias() {
+    if (at(Kind.IDENT)) convertAndEat(DeclarationType.IDENT) else expect(Kind.IDENT)
+}
+
+private fun Parser.importNameSegment() {
+    when (lookAhead(1)) {
+        Kind.AS, Kind.DOT -> advanceLexer()
+        else -> convertAndEat(DeclarationType.IDENT)
+    }
+}
+
 private fun Parser.importItems() {
     val items = mark()
     while (!tokenType.isTerminator()) {
@@ -292,15 +315,19 @@ private fun Parser.importItems() {
         val stray = !at(Kind.IDENT) && afterMissingToken()
         if (stray) unexpected()
         val path = mark()
-        if (!stray && !eatIf(Kind.IDENT)) unexpected()
-        while (eatIf(Kind.DOT)) expect(Kind.IDENT)
+        if (!stray) {
+            if (at(Kind.IDENT)) importNameSegment() else unexpected()
+        }
+        while (eatIf(Kind.DOT)) {
+            if (at(Kind.IDENT)) importNameSegment() else expect(Kind.IDENT)
+        }
         path.done(Kind.IMPORT_ITEM_PATH)
 
         if (at(Kind.AS)) {
             val renamed = path.precede()
             if (stray) renamed.setCustomEdgeTokenBinders(WhitespacesBinders.GREEDY_LEFT_BINDER, null)
             advanceLexer()
-            expect(Kind.IDENT)
+            importAlias()
             renamed.done(Kind.RENAMED_IMPORT_ITEM)
         }
         if (!tokenType.isTerminator()) expect(Kind.COMMA)

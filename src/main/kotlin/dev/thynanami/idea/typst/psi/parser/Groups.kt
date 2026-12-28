@@ -10,11 +10,12 @@ import dev.thynanami.idea.typst.psi.ARRAY_OR_DICTIONARY_ITEM
 import dev.thynanami.idea.typst.psi.AtNewline
 import dev.thynanami.idea.typst.psi.CALL_OPENERS
 import dev.thynanami.idea.typst.psi.DESTRUCTURING_ITEM
+import dev.thynanami.idea.typst.psi.DeclarationType
 import dev.thynanami.idea.typst.psi.KEYWORD
-import dev.thynanami.idea.typst.psi.MAX_DEPTH
 import dev.thynanami.idea.typst.psi.PARAMETER
 import dev.thynanami.idea.typst.psi.PATTERN_LEAF
 import dev.thynanami.idea.typst.psi.isTerminator
+import dev.thynanami.idea.typst.psi.syntaxKind
 import dev.thynanami.idea.typst.psi.tree.decodeStringLiteral
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
@@ -28,7 +29,7 @@ internal fun Parser.expressionWithParentheses(atomic: Boolean) {
     val start = currentOffset
     var expression = mark()
     val cached = groupRoles[start]
-    val kind = if (cached == null) parenthesizedOrArrayOrDictionary(allowParameters = true) else null
+    val kind = if (cached == null) parenthesizedOrArrayOrDictionary() else null
     val role = cached ?: when {
         at(Kind.ARROW) -> Kind.PARAMS
         at(Kind.EQ) && kind != Kind.PARENTHESIZED -> Kind.DESTRUCTURING
@@ -36,14 +37,12 @@ internal fun Parser.expressionWithParentheses(atomic: Boolean) {
     }
 
     val closure = role == Kind.PARAMS
-    if (kind != role) {
-        if (kind != null) {
-            groupRoles[start] = role
-            expression.rollbackTo()
-            expression = mark()
-        }
-        if (closure) parameters() else destructuringOrParenthesized(true, HashSet())
+    if (kind != null) {
+        groupRoles[start] = role
+        expression.rollbackTo()
+        expression = mark()
     }
+    if (closure) parameters() else destructuringOrParenthesized(true, HashSet())
     if (!expect(if (closure) Kind.ARROW else Kind.EQ)) return expression.drop()
     codeExpression()
     expression.done(if (closure) Kind.CLOSURE else Kind.DESTRUCT_ASSIGNMENT)
@@ -74,9 +73,11 @@ private inline fun Parser.parenthesizedItems(
 
 // A bare literal has no completed marker. For a compound expression use the
 // outermost node, e.g. the whole call in a rejected pattern f(x).
-private fun Parser.parsedKind(marker: PsiBuilder.Marker): IElementType {
+internal fun Parser.parsedKind(marker: PsiBuilder.Marker): IElementType {
     val node = latestDoneMarker as? PsiBuilder.Marker
-    if (node != null && node.startIndex == marker.startIndex && node.endIndex > node.startIndex) return node.tokenType
+    if (node != null && node.startIndex == marker.startIndex && node.endIndex > node.startIndex) {
+        return node.tokenType.syntaxKind
+    }
     return rawLookup(marker.startIndex - rawTokenIndex())!!
 }
 
@@ -110,22 +111,16 @@ private fun Parser.reject(marker: PsiBuilder.Marker, expected: String, actual: I
     }
 }
 
-private fun Parser.parenthesizedOrArrayOrDictionary(allowParameters: Boolean = false): IElementType {
+private fun Parser.parenthesizedOrArrayOrDictionary(): IElementType {
     val group = mark()
     var positional = false
     var kind: IElementType? = null
-    // Reuse simple parameters on '=>'. A binding needs two levels for the pattern and its expression.
-    var canBeParameters = allowParameters && depth + 2 <= MAX_DEPTH
     val seen = HashSet<String>()
     val single = parenthesizedItems(ARRAY_OR_DICTIONARY_ITEM, beforeItems = {
-        if (eatIf(Kind.COLON)) {
-            kind = Kind.DICT
-            canBeParameters = false
-        }
+        if (eatIf(Kind.COLON)) kind = Kind.DICT
     }) {
         if (at(Kind.DOTS)) {
             spread()
-            canBeParameters = false
             return@parenthesizedItems
         }
 
@@ -135,7 +130,6 @@ private fun Parser.parenthesizedOrArrayOrDictionary(allowParameters: Boolean = f
         val pair = at(Kind.COLON)
         val itemKind = if (pair) Kind.DICT else Kind.ARRAY
         if (kind == null) kind = itemKind
-        canBeParameters = canBeParameters && actual == Kind.IDENT && kind == itemKind
 
         if (pair) {
             val pairKind = if (actual == Kind.IDENT) Kind.NAMED else Kind.KEYED
@@ -145,21 +139,21 @@ private fun Parser.parenthesizedOrArrayOrDictionary(allowParameters: Boolean = f
                 Kind.STR -> leafText(item).decodeStringLiteral()
                 else -> null
             }
-            if (key != null && !seen.add(key)) {
-                canBeParameters = false
-                item.report("duplicate key: $key")
-            } else item.drop()
+            when {
+                key != null && !seen.add(key) -> item.report("duplicate key: $key")
+                actual == Kind.IDENT -> item.collapse(DeclarationType.IDENT)
+                actual == Kind.STR -> item.collapse(DeclarationType.STRING_KEY)
+                else -> item.drop()
+            }
             advanceLexer()
             codeExpression()
             if (kind == Kind.ARRAY) reject(entry, "expression", pairKind) else entry.done(pairKind)
         } else {
             positional = true
-            if (canBeParameters && !seen.add(leafText(item))) canBeParameters = false
             if (kind == Kind.DICT) reject(item, "named or keyed pair", actual) else item.drop()
         }
     }
     val type = when {
-        canBeParameters && at(Kind.ARROW) -> Kind.PARAMS
         single && positional -> Kind.PARENTHESIZED
         else -> kind ?: Kind.ARRAY
     }
@@ -258,7 +252,8 @@ private fun Parser.patternLeaf(reassignment: Boolean, seen: MutableSet<String>, 
     when {
         reassignment -> leaf.drop()
         actual != Kind.IDENT -> reject(leaf, "pattern", actual)
-        else -> checkUnique(leaf, seen, binding)
+        seen.add(leafText(leaf)) -> leaf.collapse(DeclarationType.IDENT)
+        else -> leaf.report("duplicate $binding: ${leafText(leaf)}")
     }
 }
 

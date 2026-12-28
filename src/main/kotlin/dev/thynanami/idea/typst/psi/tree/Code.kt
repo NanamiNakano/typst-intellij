@@ -10,9 +10,23 @@ val PsiContentBlock.body: PsiMarkup get() = markup
 
 val PsiArray.items: Sequence<PsiElement> get() = childElements.filter { it is PsiExpr || it is PsiSpread }
 val PsiDict.items: Sequence<PsiElement> get() = childElements.filter { it is PsiNamed || it is PsiKeyed || it is PsiSpread }
+val PsiDict.keys: Sequence<PsiExpr>
+    get() = items.mapNotNull {
+        when (it) {
+            is PsiNamed -> it.name
+            is PsiKeyed -> it.key
+            else -> null
+        }
+    }
 
 val PsiNamed.name: PsiIdent? get() = firstChild as? PsiIdent
 val PsiNamed.expression: PsiExpr? get() = expressionAfter(Kind.COLON)
+val PsiNamed.argumentCallee: PsiExpr?
+    get() = when (val args = parent) {
+        is PsiArgs -> (args.parent as? PsiFuncCall)?.callee
+        is PsiMathArgs -> (args.parent as? PsiMathCall)?.callee
+        else -> null
+    }
 
 val PsiKeyed.key: PsiExpr? get() = firstChild as? PsiExpr
 val PsiKeyed.expression: PsiExpr? get() = after(Kind.COLON) as? PsiExpr

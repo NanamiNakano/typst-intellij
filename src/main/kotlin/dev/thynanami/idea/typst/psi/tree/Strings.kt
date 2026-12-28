@@ -1,5 +1,8 @@
 package dev.thynanami.idea.typst.psi.tree
 
+import dev.thynanami.idea.typst.psi.PsiLabel
+import dev.thynanami.idea.typst.psi.PsiStr
+
 val PsiLabel.value: String get() = text.removeSurrounding("<", ">")
 
 private fun String.unicodeScalar(): String? {

@@ -6,11 +6,12 @@ import com.intellij.psi.util.PsiTreeUtil
 import dev.thynanami.idea.typst.psi.PsiExpr
 import dev.thynanami.idea.typst.psi.PsiMarkup
 import dev.thynanami.idea.typst.psi.TypstFile
+import dev.thynanami.idea.typst.psi.syntaxKind
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 val TypstFile.markup: PsiMarkup get() = firstChild as PsiMarkup
 
-internal val PsiElement.syntaxKind: IElementType get() = node.elementType
+internal val PsiElement.syntaxKind: IElementType get() = node.elementType.syntaxKind
 
 /** Direct PSI children in source order, including leaves, whitespace and comments. */
 val PsiElement.childElements: Sequence<PsiElement>

@@ -5,6 +5,7 @@ import com.intellij.psi.PsiErrorElement
 import dev.thynanami.idea.typst.psi.COMMENTS
 import dev.thynanami.idea.typst.psi.KEYWORD
 import dev.thynanami.idea.typst.psi.TYPST_FILE
+import dev.thynanami.idea.typst.psi.syntaxKind
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 enum class SyntaxMode { Markup, Code, Math }
@@ -17,7 +18,7 @@ val PsiElement.modeAfter: SyntaxMode?
     get() {
         // PsiBuilder keeps the rejected tokens inside the error. Typst treats it as a single leaf.
         if (parent is PsiErrorElement) return parentMode
-        return when (node?.elementType) {
+        return when (node?.elementType?.syntaxKind) {
             null, TYPST_FILE, in COMMENTS, Kind.RAW_LANG, Kind.RAW_TRIMMED -> null
             Kind.TEXT -> if (parent?.syntaxKind == Kind.RAW) null else SyntaxMode.Markup
             Kind.RAW_DELIM -> if (prevSibling == null) null else parentMode

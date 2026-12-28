@@ -9,6 +9,7 @@ import com.intellij.psi.tree.IReparseableLeafElementType
 import com.intellij.psi.util.PsiTreeUtil
 import dev.thynanami.idea.typst.TypstLanguage
 import dev.thynanami.idea.typst.psi.MAX_DEPTH
+import dev.thynanami.idea.typst.psi.PsiText
 import dev.thynanami.idea.typst.psi.SyntaxTokenType
 import dev.thynanami.idea.typst.psi.TYPST_FILE
 import dev.thynanami.idea.typst.psi.hasNewlines
@@ -17,7 +18,6 @@ import dev.thynanami.idea.typst.psi.lexer.MARKUP
 import dev.thynanami.idea.typst.psi.lexer.ModeLexer
 import dev.thynanami.idea.typst.psi.lexer.SyntaxLexer
 import dev.thynanami.idea.typst.psi.syntaxKindName
-import dev.thynanami.idea.typst.psi.tree.PsiText
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
 private const val RESERVED_ANCESTOR_DEPTH = MAX_DEPTH / 2
