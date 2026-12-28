@@ -1,18 +1,56 @@
 package dev.thynanami.idea.typst.highlighting
 
+import com.intellij.codeInsight.highlighting.HighlightErrorFilter
+import com.intellij.lang.annotation.AnnotationBuilder
 import com.intellij.lang.annotation.AnnotationHolder
 import com.intellij.lang.annotation.Annotator
 import com.intellij.lang.annotation.HighlightSeverity
 import com.intellij.openapi.project.DumbAware
+import com.intellij.openapi.util.text.HtmlBuilder
+import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiErrorElement
+import dev.thynanami.idea.typst.TypstLanguage
 import dev.thynanami.idea.typst.psi.*
 import dev.thynanami.idea.typst.psi.tree.*
 import dev.thynanami.idea.typst.psi.SyntaxKind as Kind
 
+private val inlineCode = Regex("`([^`\r\n]+)`")
+
+private val PsiErrorElement.needsTypstTooltip: Boolean
+    get() = ('\n' in errorDescription || '`' in errorDescription) && language == TypstLanguage
+
+// Leave plain errors to IntelliJ. The annotator supplies tooltips with line breaks and inline code.
+class TypstErrorFilter : HighlightErrorFilter(), DumbAware {
+    override fun shouldHighlightErrorElement(element: PsiErrorElement) = !element.needsTypstTooltip
+}
+
+private fun AnnotationHolder.diagnostic(severity: HighlightSeverity, message: String): AnnotationBuilder {
+    val html = HtmlBuilder()
+    var start = 0
+    for (match in inlineCode.findAll(message)) {
+        html.append(message.substring(start, match.range.first))
+        html.append(HtmlChunk.text(match.groupValues[1]).code())
+        start = match.range.last + 1
+    }
+    html.append(message.substring(start))
+    return newAnnotation(severity, message).tooltip(html.wrapWithHtmlBody().toString())
+}
+
 class TypstAnnotator : Annotator, DumbAware {
     override fun annotate(element: PsiElement, holder: AnnotationHolder) {
+        if (element is PsiErrorElement && element.needsTypstTooltip) {
+            val error = holder.diagnostic(HighlightSeverity.ERROR, element.errorDescription)
+            if (element.textLength == 0) {
+                when (element.containingFile.viewProvider.contents.getOrNull(element.textOffset)) {
+                    null, '\n', '\r' -> error.afterEndOfLine()
+                }
+            }
+            error.create()
+            return
+        }
         syntaxWarning(element.node)?.let { warning ->
-            holder.newAnnotation(HighlightSeverity.WARNING, warning.description).range(warning.range).create()
+            holder.diagnostic(HighlightSeverity.WARNING, warning.description).range(warning.range).create()
         }
         val tag = contextualTag(element) ?: return
         if (element.textLength == 0) return
